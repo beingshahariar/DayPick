@@ -75,6 +75,24 @@ class PopupActivity : ComponentActivity() {
                 .putExtra("entryLocation", entry.location)
                 .putExtra("entrySource", entry.source)
                 .putExtra("date", entry.start.date().toString())
+
+        fun previewReminderIntent(context: Context, kind: String, snoozeMinutes: Int): Intent {
+            val now = Instant.now()
+            val leadMinutes = if (kind == "snooze") snoozeMinutes.coerceAtLeast(1) else 15
+            val start = now.plusSeconds(leadMinutes * 60L)
+            val entry = Entry(
+                key = "preview:$kind",
+                title = if (kind == "snooze") "Sample · Design Review (Preview)" else "Sample · Team Sync (Preview)",
+                start = start,
+                end = start.plusSeconds(3600),
+                allDay = false,
+                location = "Sample Room · Preview",
+                source = "Sample preview",
+                notes = "Sample preview event. No calendar data or alarms were modified.",
+                offsets = emptyList()
+            )
+            return reminderIntent(context, "preview:$kind", kind, entry).putExtra("preview", true)
+        }
     }
 }
 
@@ -109,6 +127,7 @@ private fun PopupHost(app: DayPick, intent: Intent, finish: () -> Unit) {
     }
 
     val isReminder = intent.getStringExtra("mode") == "reminder"
+    val isPreview = intent.getBooleanExtra("preview", false)
     val alarmId = intent.getStringExtra("alarmId").orEmpty()
     val kind = intent.getStringExtra("reminderKind") ?: "event"
     val entryKey = intent.getStringExtra("entry")
@@ -125,7 +144,7 @@ private fun PopupHost(app: DayPick, intent: Intent, finish: () -> Unit) {
             allDay = intent.getBooleanExtra("entryAllDay", false),
             location = intent.getStringExtra("entryLocation").orEmpty(),
             source = intent.getStringExtra("entrySource").orEmpty(),
-            notes = "",
+            notes = if (isPreview) "Sample preview event. No calendar data or alarms were modified." else "",
             offsets = emptyList()
         )
         PopupMode.Reminder(
@@ -134,10 +153,10 @@ private fun PopupHost(app: DayPick, intent: Intent, finish: () -> Unit) {
                 entry = entry,
                 kind = kind,
                 onSnooze = {
-                    app.scope.launch { app.reminders.snooze(alarmId) }
+                    if (!isPreview) app.scope.launch { app.reminders.snooze(alarmId) }
                 },
                 onDismiss = {
-                    app.reminders.onPopupDismissed(alarmId, kind)
+                    if (!isPreview) app.reminders.onPopupDismissed(alarmId, kind)
                 }
             )
         )

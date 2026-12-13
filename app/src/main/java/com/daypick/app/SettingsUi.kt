@@ -76,7 +76,7 @@ private enum class SettingsPage(val label: String, val summary: String, val symb
     DIAGNOSTICS("Testing & Diagnostics", "Test reminders, native fallback and permissions", "⌁"),
     PRIVACY("Privacy", "On-device storage and permissions", "◇"),
     BACKUP("Backup", "Export and restore local tasks and routines", "⇄"),
-    ABOUT("About", "Day Pick 1.0.4 · Shahariar Shakib", "i")
+    ABOUT("About", "Day Pick 1.0.5 · Shahariar Shakib", "i")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -258,12 +258,18 @@ fun SettingsScreen(app: DayPick, initialCalendars: Boolean = false, set: (String
                     Choice("Reminder popup duration", "alert", listOf("3", "4", "5", "10", "15", "30", "Manual"), set) {
                         if (it == "Manual") it else "$it s"
                     }
+                    FilledTonalButton(onClick = {
+                        context.startActivity(PopupActivity.previewReminderIntent(context, "event", 15))
+                    }) { Text("Preview Reminder") }
                     Choice("Snooze duration", "snooze", listOf("5", "10", "15", "30"), set) { "$it min" }
                     Text(
                         "Snooze temporarily dismisses a reminder and shows it again after the selected duration.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    FilledTonalButton(onClick = {
+                        context.startActivity(PopupActivity.previewReminderIntent(context, "snooze", options.number("snooze")))
+                    }) { Text("Preview Snoozed Reminder") }
                     SwitchCard(
                         "Floating reminders",
                         if (access[3]) "Overlay access allowed — shows redesigned bottom reminder popup" else "Requires permission to display over other apps",
@@ -409,7 +415,7 @@ fun SettingsScreen(app: DayPick, initialCalendars: Boolean = false, set: (String
                 }
 
                 SettingsPage.ABOUT -> {
-                    Text("Day Pick 1.0.4", style = MaterialTheme.typography.titleLarge)
+                    Text("Day Pick 1.0.5", style = MaterialTheme.typography.titleLarge)
                     Text("A local schedule for Android 16 and newer.")
                     Text("Calendar events, local tasks, recurring routines and quick access from the Android notification shade.")
                     HorizontalDivider(Modifier.padding(vertical = 6.dp))
