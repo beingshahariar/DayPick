@@ -9,8 +9,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -55,11 +60,12 @@ class PopupActivity : ComponentActivity() {
     }
 
     companion object {
-        fun intent(context: Context, date: LocalDate? = null, entry: String? = null) =
+        fun intent(context: Context, date: LocalDate? = null, entry: String? = null, fromTile: Boolean = false) =
             Intent(context, PopupActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
                 .putExtra("date", date?.toString())
                 .putExtra("entry", entry)
+                .putExtra("fromTile", fromTile)
 
         fun reminderIntent(context: Context, alarmId: String, kind: String, entry: Entry) =
             Intent(context, PopupActivity::class.java)
@@ -105,6 +111,10 @@ private fun PopupHost(app: DayPick, intent: Intent, finish: () -> Unit) {
     val scope = rememberCoroutineScope()
     var backProgress by remember { mutableFloatStateOf(0f) }
 
+    val fromTile = intent.getBooleanExtra("fromTile", false)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
+
     val requestExit: () -> Unit = {
         scope.launch {
             val exitMs = Motion.duration(Motion.POPUP_EXIT_MS, options, systemReduced)
@@ -113,8 +123,16 @@ private fun PopupHost(app: DayPick, intent: Intent, finish: () -> Unit) {
     }
 
     LaunchedEffect(Unit) {
-        val enterMs = Motion.duration(Motion.POPUP_ENTER_MS, options, systemReduced)
-        motion.enter(enterMs)
+        if (fromTile) {
+            snapshotFlow { lifecycleState }.first { it == Lifecycle.State.RESUMED }
+            withFrameNanos { }
+            delay(Motion.QS_POST_COLLAPSE_DELAY_MS)
+            val enterMs = Motion.duration(Motion.QS_POPUP_ENTER_MS, options, systemReduced)
+            motion.enter(enterMs)
+        } else {
+            val enterMs = Motion.duration(Motion.POPUP_ENTER_MS, options, systemReduced)
+            motion.enter(enterMs)
+        }
     }
 
     PredictiveBackHandler {

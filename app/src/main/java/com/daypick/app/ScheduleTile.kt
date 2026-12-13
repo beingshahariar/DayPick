@@ -105,7 +105,7 @@ class ScheduleTile : TileService() {
                 PendingIntent.getActivity(
                     this,
                     0,
-                    PopupActivity.intent(this),
+                    PopupActivity.intent(this, fromTile = true),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                     anim
                 )
