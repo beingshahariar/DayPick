@@ -69,14 +69,14 @@ fun rememberCalendarRevision(app: DayPick): Int {
 private enum class SettingsPage(val label: String, val summary: String, val symbol: String) {
     APPEARANCE("Appearance", "Theme, dynamic colors, palettes and typography", "◐"),
     MOTION("Animations & Motion", "Motion profiles and interactive motion preview", "◈"),
-    POPUP("Popup Appearance", "Adjustable height, drag-to-resize and auto-dismiss", "▤"),
+    POPUP("Popup Appearance", "Fixed screen height and auto-dismiss", "▤"),
     REMINDERS("Reminder Behavior", "Original offsets, 5-min advance, snooze and cleanup", "◔"),
     TILE("Quick Settings Tile", "Event title display and tile setup", "↗"),
     CALENDARS("Calendar sources", "Permissions and synced calendars", "▦"),
     DIAGNOSTICS("Testing & Diagnostics", "Test reminders, native fallback and permissions", "⌁"),
     PRIVACY("Privacy", "On-device storage and permissions", "◇"),
     BACKUP("Backup", "Export and restore local tasks and routines", "⇄"),
-    ABOUT("About", "Day Pick 1.0.2 · Shahariar Shakib", "i")
+    ABOUT("About", "Day Pick 1.0.3 · Shahariar Shakib", "i")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -231,12 +231,11 @@ fun SettingsScreen(app: DayPick, initialCalendars: Boolean = false, set: (String
                         TextButton(onClick = { set("popupHeight", "50") }) { Text("Reset") }
                     }
                     PopupHeightPreview(heightPct / 100f)
-                    Toggle("Remember last height", "Save manual drag-to-resize height as the new default", "rememberHeight", set)
                     Toggle("Auto-dismiss", "Pause during touch or scroll and close when idle", "auto", set)
                     Choice("Manual popup duration", "popup", listOf("3", "4", "5", "10", "15", "30", "Manual"), set) {
                         if (it == "Manual") it else "$it s"
                     }
-                    Toggle("Swipe to dismiss", "Drag down on the handle to close the sheet", "swipe", set)
+                    Toggle("Swipe to dismiss", "Swipe down on the handle to close the popup", "swipe", set)
                     Toggle("Tap outside to dismiss", "Close when touching above the sheet", "outside", set)
                     Button(onClick = { context.startActivity(PopupActivity.intent(context)) }) {
                         Text("Live popup preview")
@@ -410,7 +409,7 @@ fun SettingsScreen(app: DayPick, initialCalendars: Boolean = false, set: (String
                 }
 
                 SettingsPage.ABOUT -> {
-                    Text("Day Pick 1.0.2", style = MaterialTheme.typography.titleLarge)
+                    Text("Day Pick 1.0.3", style = MaterialTheme.typography.titleLarge)
                     Text("A local schedule for Android 16 and newer.")
                     Text("Calendar events, local tasks, recurring routines and quick access from the Android notification shade.")
                     HorizontalDivider(Modifier.padding(vertical = 6.dp))

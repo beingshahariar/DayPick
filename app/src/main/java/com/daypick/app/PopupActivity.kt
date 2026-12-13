@@ -150,9 +150,6 @@ private fun PopupHost(app: DayPick, intent: Intent, finish: () -> Unit) {
         motion = motion,
         backProgress = backProgress,
         showScrim = true,
-        onPersistHeight = { pct ->
-            scope.launch { app.options.set("popupHeight", pct.toString()) }
-        },
         onRequestClose = requestExit
     )
 }

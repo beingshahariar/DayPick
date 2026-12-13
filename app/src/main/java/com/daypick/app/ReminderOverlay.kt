@@ -119,9 +119,6 @@ class ReminderOverlay(private val app: DayPick) {
                             focusEntryKey = payload.entry.key,
                             motion = motion,
                             showScrim = true,
-                            onPersistHeight = { pct ->
-                                app.scope.launch { app.options.set("popupHeight", pct.toString()) }
-                            },
                             onRequestClose = requestExit
                         )
                     }

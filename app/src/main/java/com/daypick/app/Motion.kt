@@ -3,7 +3,7 @@ package com.daypick.app
 import android.content.Context
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Stable
@@ -27,20 +27,24 @@ enum class MotionProfile(val label: String, val scale: Float) {
 }
 
 object Motion {
-    const val NAV_FORWARD_MS = 280
-    const val NAV_BACK_MS = 240
-    const val SETTINGS_OPEN_MS = 300
-    const val POPUP_ENTER_MS = 350
-    const val POPUP_EXIT_MS = 280
-    const val DATE_SWITCH_MS = 260
-    const val MONTH_SWITCH_MS = 300
-    const val EVENT_SWITCH_MS = 220
-    const val CARD_EXPAND_MS = 250
-    const val DIALOG_ENTER_MS = 220
-    const val DIALOG_EXIT_MS = 180
-    const val SELECTION_MS = 200
+    const val NAV_FORWARD_MS = 350
+    const val NAV_BACK_MS = 350
+    const val SETTINGS_OPEN_MS = 350
+    const val POPUP_ENTER_MS = 550
+    const val POPUP_EXIT_MS = 450
+    const val POPUP_SWIPE_RETURN_MS = 400
+    const val DATE_SWITCH_MS = 350
+    const val MONTH_SWITCH_MS = 350
+    const val EVENT_SWITCH_MS = 260
+    const val CARD_EXPAND_MS = 280
+    const val DIALOG_ENTER_MS = 240
+    const val DIALOG_EXIT_MS = 200
+    const val SELECTION_MS = 220
     const val BUTTON_FEEDBACK_MS = 100
-    const val THEME_TRANSITION_MS = 300
+    const val THEME_TRANSITION_MS = 320
+
+    val EnterEasing = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
+    val ExitEasing = FastOutSlowInEasing
 
     fun isSystemReduced(context: Context): Boolean = runCatching {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
@@ -68,11 +72,10 @@ class PopupMotionController {
     val offsetFraction = Animatable(1f)
     var phase by mutableStateOf(PopupPhase.Hidden)
         private set
+    var isDragging by mutableStateOf(false)
+        private set
 
     private val mutex = Mutex()
-
-    val isVisibleOrEntering: Boolean
-        get() = phase == PopupPhase.Entering || phase == PopupPhase.Visible
 
     suspend fun enter(durationMs: Int) = mutex.withLock {
         if (phase == PopupPhase.Exiting) return@withLock
@@ -83,7 +86,7 @@ class PopupMotionController {
             } else {
                 offsetFraction.animateTo(
                     targetValue = 0f,
-                    animationSpec = tween(durationMillis = durationMs, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = durationMs, easing = Motion.EnterEasing)
                 )
             }
             phase = PopupPhase.Visible
@@ -92,7 +95,31 @@ class PopupMotionController {
         }
     }
 
+    fun startDrag() {
+        if (phase == PopupPhase.Visible) isDragging = true
+    }
+
+    suspend fun dragBy(deltaPx: Float, sheetHeightPx: Float) {
+        if (phase != PopupPhase.Visible || sheetHeightPx <= 1f) return
+        val next = (offsetFraction.value + deltaPx / sheetHeightPx).coerceIn(0f, 1f)
+        offsetFraction.snapTo(next)
+    }
+
+    suspend fun returnToRest(durationMs: Int) = mutex.withLock {
+        isDragging = false
+        if (phase != PopupPhase.Visible) return@withLock
+        if (durationMs <= 0) {
+            offsetFraction.snapTo(0f)
+        } else {
+            offsetFraction.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = durationMs, easing = Motion.EnterEasing)
+            )
+        }
+    }
+
     suspend fun exit(durationMs: Int, onHidden: () -> Unit) = mutex.withLock {
+        isDragging = false
         if (phase == PopupPhase.Hidden) {
             onHidden()
             return@withLock
@@ -104,7 +131,7 @@ class PopupMotionController {
             } else {
                 offsetFraction.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = durationMs, easing = FastOutLinearInEasing)
+                    animationSpec = tween(durationMillis = durationMs, easing = Motion.ExitEasing)
                 )
             }
             phase = PopupPhase.Hidden
