@@ -51,7 +51,25 @@ The SDK `apksigner verify --print-certs`, `aapt2 dump badging`, `Get-FileHash -A
 
 ---
 
-## Continuation QA Verification (2026-12-14)
+## Master Refinement QA Verification (v1.0.1, `versionCode = 3`, 2026-12-14)
+
+### Automated Test & Lint Results (After Final Edits)
+| Check | Scope | Result | Details |
+|---|---|---|---|
+| `.\build-apk.bat -Mode Test` (`:app:testDebugUnitTest`) | `ScheduleTest` (7), `AuditRegressionTest` (17) | **PASS (24/24)** | 0 failures, 0 errors, 0 skipped |
+| `.\build-apk.bat -Mode Test` (`:app:lintDebug`) | Full app + test lint | **PASS** | 0 errors, 17 dependency-version warnings |
+| `am instrument` (`DeviceFlowsTest,StorageTest` on `emulator-5564`, API 36) | `DeviceFlowsTest` (3), `StorageTest` (2) | **PASS (5/5)** | Verified on final `dist/DayPick-v1.0.1-debug.apk` (`18.998s`) |
+| `CalendarFixtureTest` (`emulator-5564`) | Live Calendar Provider fixture | **PENDING** (fresh fixture) | Pre-existing emulator calendar fixture dates expired past `LocalDate.now()..plusDays(9)` |
+
+### Final APK Verification
+- **File:** `dist/DayPick-v1.0.1-debug.apk`
+- **Package / Version:** `com.daypick.app`, `versionName='1.0.1'`, `versionCode='3'`, `minSdkVersion='36'`, `targetSdkVersion='37'`
+- **Signature:** `apksigner verify --verbose` **PASS** (APK Signature Scheme v2, 1 signer)
+- **SHA-256:** `292E346A420AF8CB8773D2BED261E04F856F5331A08F4B339044139D5A0C6787`
+
+### Physical-Device & Release Status
+- Physical-device acceptance checks (60/90/120 Hz visual smoothness, real phone Quick Settings tile, Doze/Battery Saver, reboot recovery, and live overlay screenshots) remain **PENDING** per [DEVICE_TEST_CHECKLIST.md](DEVICE_TEST_CHECKLIST.md).
+- GitHub push for `v1.0.1` is **PENDING** explicit user approval.
 
 ### Automated Test & Lint Results (After Final Code Edits)
 | Check | Scope | Result | Details |

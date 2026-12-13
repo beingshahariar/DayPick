@@ -25,7 +25,9 @@ try {
     & $verifier verify --verbose $source
     if ($LASTEXITCODE -ne 0) { throw "APK signature verification failed." }
     New-Item -ItemType Directory -Force dist | Out-Null
-    $filename = "DayPick-v1.0.0-$variant.apk"
+    $versionMatch = [regex]::Match((Get-Content -Raw 'app/build.gradle.kts'), 'versionName\s*=\s*"([^"]+)"')
+    $version = if ($versionMatch.Success) { $versionMatch.Groups[1].Value } else { '1.0.1' }
+    $filename = "DayPick-v$version-$variant.apk"
     $apk = Copy-Item -LiteralPath $source -Destination "dist/$filename" -Force -PassThru
     $page = Get-Content -Raw -Encoding UTF8 'apk-page.html'
     $replacements = @{

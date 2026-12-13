@@ -1,35 +1,38 @@
 # Day Pick — Bug Fix Report
 
-## Summary
-This report records defects and gaps identified during continuation of the Codex workspace, along with root causes, implemented fixes, and verification results. (Prior Codex-era QA items QA-01 through QA-12 are preserved in [QA_REPORT.md](QA_REPORT.md).)
+## Master Refinement Fixes (v1.0.1, `versionCode = 3`)
 
----
+### 1. Black Rectangle Over Reminder Overlay
+- **Root Cause:** `ReminderOverlay.kt` previously applied `WindowManager.LayoutParams.FLAG_SECURE` to the `TYPE_APPLICATION_OVERLAY` window and used a separate `LinearLayout` banner. `FLAG_SECURE` caused Android to render a solid black rectangle in screenshots over the overlay region.
+- **Fix:** Replaced the `LinearLayout` banner with a transparent `ComposeView` (`Color.TRANSPARENT`, `PixelFormat.TRANSLUCENT`, `OverlayLifecycleOwner`) hosting the shared `CalendarPopup` in `PopupMode.Reminder` without `FLAG_SECURE`.
+- **Status:** FIXED (verified in code & build; physical-device screenshot verification **PENDING**).
 
-## Defects & Gaps Addressed in This Session
+### 2. Sudden Popup Appearance & Disappearance / Unanimated Navigation & Date Switching
+- **Root Cause:** `PopupActivity` used `animateFloatAsState` without a unified `Hidden → Entering → Visible → Exiting → Hidden` state machine anchored to pre-measured `maxHeightPx`, while `ReminderOverlay` used a top-down banner, and `MainActivity`/`MonthScreen`/`SettingsScreen` switched screens without `AnimatedContent`.
+- **Fix:** Implemented `PopupMotionController` (`Animatable(1f)` in `Motion.kt`), unified `CalendarPopup`, direction-aware `AnimatedContent` in `MainActivity`, `MonthScreen`, `CalendarPopup`, and `SettingsScreen`.
+- **Status:** FIXED (verified in unit tests, lint, and `DeviceFlowsTest`; physical-device 60/90/120Hz visual verification **PENDING**).
 
-### BUG-01: Missing Developer Attribution in About Screen & README
-- **Severity:** Medium (Requirement Compliance)
-- **Status:** FIXED
-- **Root Cause:** `SettingsPage.ABOUT` in `app/src/main/java/com/daypick/app/SettingsUi.kt` and `README.md` omitted the required `"Designed & Developed by Shahariar Shakib"` credit, GitHub profile URL (`https://github.com/beingshahariar`), and GitHub Releases download link.
-- **Fix:** Added `"Designed & Developed by Shahariar Shakib"` and a clickable `OutlinedButton` opening `https://github.com/beingshahariar` in `SettingsUi.kt`, and updated `README.md` with developer attribution, GitHub profile, and Releases link.
-- **Verification:** Compiled and verified in `:app:assembleDebug`, `:app:testDebugUnitTest`, `:app:lintDebug`, and `dist/DayPick-v1.0.0-debug.apk`.
+### 3. Snoozed Reminders Using Wrong / Separate Presentation
+- **Root Cause:** `Reminders.deliver()` previously opened `ReminderOverlay` as a small floating banner and `PopupActivity.intent()` opened Agenda mode rather than Reminder mode.
+- **Fix:** `Reminders.deliver()` and `PopupActivity.reminderIntent()` now both launch the shared `CalendarPopup` in `PopupMode.Reminder`, preserving the triggering event identity, date bar, highlighted card, `SNOOZED · X MIN LEFT` status, and identical `Snooze`, `Pin`, and `Dismiss` actions.
+- **Status:** FIXED (verified in unit tests & code; physical-device snooze flow **PENDING**).
 
-### BUG-02: Light-Mode Navigation Bar Icon Contrast in `PopupActivity`
-- **Severity:** Low (UI/UX Polish)
-- **Status:** FIXED
-- **Root Cause:** `DayTheme` in `app/src/main/java/com/daypick/app/Theme.kt` only updated `WindowInsetsController` when `context as? MainActivity` was non-null, leaving `PopupActivity` without `isAppearanceLightNavigationBars = !dark` in Light theme.
-- **Fix:** Updated `Theme.kt` to check `context as? androidx.activity.ComponentActivity`, applying `isAppearanceLightNavigationBars = !dark` for both `MainActivity` and `PopupActivity` while keeping `isAppearanceLightStatusBars = !dark` scoped to `MainActivity`.
-- **Verification:** Verified via `:app:assembleDebug`, `:app:lintDebug`, and emulator instrumentation run.
+### 4. Test & Silent Reminders Remaining in Notification Panel
+- **Root Cause:** `Reminders.deliver()` posted an `overlay-records` notification even when `ReminderOverlay` was shown, and never cancelled it when the popup dismissed.
+- **Fix:** Added `"keepNotification"` (default `false`) and `"autoClearTest"` (default `true`). When the custom popup is shown and retention is OFF (or for auto-cleared test reminders), no leftover silent notification is posted, `onPopupDismissed()` cancels any matching notification tag, and fallback test notifications set `setTimeoutAfter(30_000L)`.
+- **Status:** FIXED (verified in unit tests & code; physical-device notification shade check **PENDING**).
 
-### BUG-03: Missing GitHub Actions Release Workflow
-- **Severity:** Medium (Release Engineering)
-- **Status:** FIXED
-- **Root Cause:** `.github/workflows/android-release.yml` was not present in the workspace.
-- **Fix:** Created `.github/workflows/android-release.yml` to run `:app:testDebugUnitTest` and `:app:lintDebug`, decode persistent signing secrets (`DAYPICK_KEYSTORE_BASE64`, `DAYPICK_STORE_PASSWORD`, `DAYPICK_KEY_ALIAS`, `DAYPICK_KEY_PASSWORD`), build and verify `:app:assembleRelease` with `apksigner`, generate SHA-256 checksum, check for existing release tags to prevent duplicate releases, and create a versioned GitHub Release attaching the APK. Documented one-time secret setup in `README.md`.
-- **Verification:** Workflow YAML validated against `app/build.gradle.kts` signing environment variables and SDK 37.2 / Build-Tools 37.0.0 configuration. Live GitHub Actions execution is `PENDING` push to GitHub.
+### 5. Missing Automatic 5-Minute Advance Reminder
+- **Root Cause:** `AlarmPlan.records()` only scheduled `entry.offsets` without an automatic 5-minute advance offset.
+- **Fix:** Added `advance5` (default `true`) and `followCalendar` (default `true`) in `Model.kt` and `effectiveOffsets()` / `records()` in `AlarmPlan.kt`. Adds a `5`-minute reminder to all eligible timed, non-all-day items, deduplicates if `5` already exists, and removes only `advance5` records when disabled.
+- **Status:** FIXED (verified in `AuditRegressionTest`).
 
-### QA Observation: `CalendarFixtureTest` Stale Emulator Fixture Date
-- **Severity:** Low (Test Environment)
-- **Status:** NOT AN APP BUG (Test Fixture Drift)
-- **Observation:** During `:app:connectedDebugAndroidTest` on `emulator-5564` (Android 16), `DeviceFlowsTest` (3/3) and `StorageTest` (2/2) passed, while `CalendarFixtureTest#readsRealCalendarProviderInstancesOffsetsAndFilters` failed with `NoSuchElementException` because the pre-existing `Day Pick QA Secondary` emulator calendar fixture events were seeded on an earlier date outside `LocalDate.now()..LocalDate.now().plusDays(9)`.
-- **Resolution:** Preserved the test unmodified (did not weaken or disable assertions) and recorded the environment condition honestly in `QA_REPORT.md`.
+### 6. Quick Settings Tile Showing App Name & Truncated Subtitle
+- **Root Cause:** `ScheduleTile.kt` hardcoded `R.string.app_name` as the tile label and formatted `Tomorrow · 11:11 AM`.
+- **Fix:** Updated `ScheduleTile.kt` to display `next.title` as `label` and compact `"Today 2:00 PM"` / `"Tue 11:11 AM"` as `subtitle` (with `tileDisplay` preference in Settings and `TileService.requestListeningState` on schedule reconciliation).
+- **Status:** FIXED (verified in code; physical-device Quick Settings shade check **PENDING**).
+
+### 7. Malformed `"Next ? Tuesday"` Label & Exposed Email on Compact Cards
+- **Root Cause:** `PopupActivity.kt` had literal `'Next ?'` in `DateTimeFormatter.ofPattern`, and `EntryCard` always rendered raw `entry.source`.
+- **Fix:** Replaced `'Next ?'` with `'Next ·'` in `CalendarPopup.kt` and added `Entry.compactSource()` to hide email addresses on compact cards while preserving full source in `EntryDetails`.
+- **Status:** FIXED (verified in `AuditRegressionTest` and `CalendarPopup.kt`).

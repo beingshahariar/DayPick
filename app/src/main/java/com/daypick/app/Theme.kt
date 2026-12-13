@@ -7,6 +7,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -57,6 +59,34 @@ fun colors(seed: Int, style: String, dark: Boolean): ColorScheme {
     )
 }
 
+internal fun softenDarkTonalSurfaces(scheme: ColorScheme, dark: Boolean, amoled: Boolean): ColorScheme {
+    if (!dark) return scheme
+    if (amoled) {
+        return scheme.copy(
+            surface = Color.Black,
+            background = Color.Black,
+            surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = lerp(Color.Black, scheme.surfaceContainer, 0.45f)
+        )
+    }
+    // Lift near-black dark mode surfaces into soft, slightly elevated Material You tonal layers.
+    val softSurface = lerp(scheme.surfaceContainer, scheme.primaryContainer, 0.06f)
+    val softLow = lerp(scheme.surfaceContainer, scheme.surfaceContainerHigh, 0.35f)
+    val softContainer = lerp(scheme.surfaceContainerHigh, scheme.primaryContainer, 0.05f)
+    val softHigh = lerp(scheme.surfaceContainerHigh, scheme.surfaceContainerHighest, 0.6f)
+    val softHighest = lerp(scheme.surfaceContainerHighest, scheme.surfaceBright, 0.14f)
+    return scheme.copy(
+        surface = softSurface,
+        background = softSurface,
+        surfaceDim = scheme.surface,
+        surfaceContainerLowest = scheme.surface,
+        surfaceContainerLow = softLow,
+        surfaceContainer = softContainer,
+        surfaceContainerHigh = softHigh,
+        surfaceContainerHighest = softHighest
+    )
+}
+
 val LocalOptions = staticCompositionLocalOf { Options() }
 
 @Composable
@@ -82,18 +112,33 @@ fun DayTheme(options: Options, content: @Composable () -> Unit) {
     val scheme = remember(native.primary, seed, dark, options) {
         val resolved = if (options.enabled("dynamic") && options["palette"] == "Tonal Spot") native
             else colors(seed, options["palette"], dark)
-        if (dark && options.enabled("black")) resolved.copy(surface = Color.Black, background = Color.Black) else resolved
+        softenDarkTonalSurfaces(resolved, dark, options.enabled("black"))
     }
-    val time = Motion.duration(250, options)
+    val systemReduced = remember(context) { Motion.isSystemReduced(context) }
+    val time = Motion.duration(Motion.THEME_TRANSITION_MS, options, systemReduced)
     val surface by animateColorAsState(scheme.surface, tween(time), label = "Surface tone")
+    val surfaceContainerLow by animateColorAsState(scheme.surfaceContainerLow, tween(time), label = "Surface low tone")
+    val surfaceContainer by animateColorAsState(scheme.surfaceContainer, tween(time), label = "Surface container tone")
+    val surfaceContainerHigh by animateColorAsState(scheme.surfaceContainerHigh, tween(time), label = "Surface high tone")
     val primary by animateColorAsState(scheme.primary, tween(time), label = "Accent tone")
+    val primaryContainer by animateColorAsState(scheme.primaryContainer, tween(time), label = "Primary container tone")
     val density = LocalDensity.current
     val shape = RoundedCornerShape(options.number("corner").dp)
     CompositionLocalProvider(LocalOptions provides options,
         LocalDensity provides Density(density.density, density.fontScale * options.number("font") / 100f)) {
-        MaterialTheme(colorScheme = scheme.copy(surface = surface, primary = primary),
+        MaterialTheme(
+            colorScheme = scheme.copy(
+                surface = surface,
+                background = surface,
+                surfaceContainerLow = surfaceContainerLow,
+                surfaceContainer = surfaceContainer,
+                surfaceContainerHigh = surfaceContainerHigh,
+                primary = primary,
+                primaryContainer = primaryContainer
+            ),
             shapes = Shapes(medium = shape, large = shape, extraLarge = shape),
-            content = content)
+            content = content
+        )
     }
 }
 

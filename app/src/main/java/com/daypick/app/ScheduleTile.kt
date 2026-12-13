@@ -15,6 +15,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
 
 class ScheduleTile : TileService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -48,33 +50,44 @@ class ScheduleTile : TileService() {
             val options = app.options.state.first()
             val next = app.schedule.next(options)
             val today = LocalDate.now()
+            val showEventTitle = options["tileDisplay"] != "App" && !(isLocked && options.enabled("private"))
+            val primaryLabel = when {
+                next != null && showEventTitle -> next.title
+                else -> getString(R.string.app_name)
+            }
             val subtitle = when {
-                next == null && !app.calendar.granted -> "Connect your calendar"
+                next == null && !app.calendar.granted -> "Connect calendar"
                 next == null -> "No upcoming events"
                 else -> {
                     val date = next.start.date()
-                    val day = when (date) {
-                        today -> "Today"
-                        today.plusDays(1) -> "Tomorrow"
-                        else -> date.format(DateTimeFormatter.ofPattern("EEE, MMM d"))
+                    val day = when {
+                        date == today -> "Today"
+                        date.isAfter(today) && date.isBefore(today.plusDays(7)) ->
+                            date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+                        else -> date.format(DateTimeFormatter.ofPattern("MMM d"))
                     }
-                    "$day · ${next.time(options["clock"], android.text.format.DateFormat.is24HourFormat(this@ScheduleTile)).substringBefore(" – ")}"
+                    val startTime = next.time(
+                        options["clock"],
+                        android.text.format.DateFormat.is24HourFormat(this@ScheduleTile)
+                    ).substringBefore(" – ")
+                    "$day $startTime"
                 }
             }
             qsTile?.apply {
-                label = getString(R.string.app_name)
+                label = primaryLabel
                 this.subtitle = subtitle
-                contentDescription = "$label, $subtitle"
+                contentDescription = "$primaryLabel, $subtitle"
                 state = if (next == null) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
                 updateTile()
             }
         }
     }
+
     private fun stopWatching() {
         refresh?.cancel()
         if (watching) {
-            unregisterReceiver(clock)
-            contentResolver.unregisterContentObserver(observer)
+            runCatching { unregisterReceiver(clock) }
+            runCatching { contentResolver.unregisterContentObserver(observer) }
             watching = false
         }
     }
@@ -83,14 +96,22 @@ class ScheduleTile : TileService() {
         stopWatching()
         super.onStopListening()
     }
+
     override fun onClick() {
         super.onClick()
         val open = Runnable {
-            startActivityAndCollapse(PendingIntent.getActivity(this, 0, PopupActivity.intent(this),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            startActivityAndCollapse(
+                PendingIntent.getActivity(
+                    this,
+                    0,
+                    PopupActivity.intent(this),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                )
+            )
         }
         if (isLocked) unlockAndRun(open) else open.run()
     }
+
     override fun onDestroy() {
         stopWatching()
         scope.cancel()

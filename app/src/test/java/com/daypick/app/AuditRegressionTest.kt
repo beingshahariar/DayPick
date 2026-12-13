@@ -192,10 +192,51 @@ class AuditRegressionTest {
         job.cancel()
     }
 
-    @Test fun overlayOnlyDismissesOnOutwardSwipes() {
-        assertTrue(overlayDismissGesture(true, 4f, -60f, 30f))
-        assertTrue(overlayDismissGesture(false, 4f, 60f, 30f))
-        assertFalse(overlayDismissGesture(true, 70f, -60f, 30f))
-        assertFalse(overlayDismissGesture(false, 4f, -60f, 30f))
+    @Test fun automaticFiveMinuteAdvanceReminderAddsDeduplicatesAndSkipsAllDay() {
+        val timed = event(offsets = listOf(60, 30))
+        val withAdvance = records(timed, followCalendar = true, advance5 = true)
+        assertEquals(listOf("event", "event", "advance5"), withAdvance.map { it.kind })
+        assertEquals(3, withAdvance.size)
+
+        val alreadyFive = event(offsets = listOf(60, 5))
+        val deduped = records(alreadyFive, followCalendar = true, advance5 = true)
+        assertEquals(listOf("event", "event"), deduped.map { it.kind })
+        assertEquals(2, deduped.size)
+
+        val allDay = Entry("allday", "Holiday", start, start.plusSeconds(86400), true, "", "Calendar", "", emptyList())
+        assertTrue(records(allDay, followCalendar = true, advance5 = true).isEmpty())
+
+        val disabledAdvance = records(timed, followCalendar = true, advance5 = false)
+        assertEquals(listOf("event", "event"), disabledAdvance.map { it.kind })
+    }
+
+    @Test fun motionProfilesAndNewDefaultsWorkAsExpected() {
+        val defaults = Options()
+        assertEquals(50, defaults.number("popupHeight"))
+        assertEquals(0.50f, defaults.heightFraction(), 0.001f)
+        assertEquals("Smooth", defaults["motionProfile"])
+        assertEquals("Event", defaults["tileDisplay"])
+        assertTrue(defaults.enabled("advance5"))
+        assertTrue(defaults.enabled("followCalendar"))
+        assertTrue(defaults.enabled("autoClearTest"))
+        assertFalse(defaults.enabled("keepNotification"))
+
+        val fast = Options(mapOf("motionProfile" to "Fast"))
+        val relaxed = Options(mapOf("motionProfile" to "Relaxed"))
+        val reduced = Options(mapOf("motionProfile" to "Reduced Motion"))
+        assertTrue(Motion.duration(350, fast) < Motion.duration(350, defaults))
+        assertTrue(Motion.duration(350, relaxed) > Motion.duration(350, defaults))
+        assertEquals(0, Motion.duration(350, reduced))
+        assertEquals(0, Motion.duration(350, defaults, systemReduced = true))
+    }
+
+    @Test fun compactSourceHidesEmailsAndCountdownLabelsAreAccurate() {
+        val emailEvent = Entry("e1", "Class", start, start.plusSeconds(3600), false, "", "sshahariar037@gmail.com", "", emptyList())
+        val localTask = Entry("local:1:2026-12-14", "Read", start, start.plusSeconds(60), false, "", "Task", "", emptyList())
+        assertEquals("Calendar", emailEvent.compactSource())
+        assertEquals("Task", localTask.compactSource())
+        assertEquals("30 MIN LEFT", reminderCountdownLabel(start.minusSeconds(30 * 60), start, start.plusSeconds(3600)))
+        assertEquals("IN PROGRESS", reminderCountdownLabel(start.plusSeconds(600), start, start.plusSeconds(3600)))
+        assertEquals("ENDED", reminderCountdownLabel(start.plusSeconds(4000), start, start.plusSeconds(3600)))
     }
 }

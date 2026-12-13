@@ -1,7 +1,6 @@
 package com.daypick.app
 
 import java.time.Duration
-import java.time.Instant
 import java.util.UUID
 
 private val History = Duration.ofDays(7).toMillis()
@@ -14,25 +13,37 @@ internal data class AlarmPlan(
     val defer: List<AlarmRecord>
 )
 
+internal fun effectiveOffsets(
+    entry: Entry,
+    followCalendar: Boolean = true,
+    advance5: Boolean = false
+): List<Int> {
+    val base = if (followCalendar) entry.offsets else emptyList()
+    val withAdvance = if (advance5 && !entry.allDay) base + 5 else base
+    return withAdvance.distinct().sortedDescending()
+}
+
 internal fun planAlarms(
     entries: List<Entry>,
     existing: List<AlarmRecord>,
     now: Long,
     capacity: Int = 350,
-    calendarUnavailable: Boolean = false
+    calendarUnavailable: Boolean = false,
+    followCalendar: Boolean = true,
+    advance5: Boolean = false
 ): AlarmPlan {
     val saved = existing.associateBy { it.id }
     val byEntry = entries.associateBy { it.key }
     val current = entries.flatMap { entry ->
-        records(entry).filter { record ->
+        records(entry, followCalendar, advance5).filter { record ->
             val old = saved[record.id]
-            old?.delivered != true && (record.due >= now || old != null && eligible(record, entry, now))
+            old?.delivered != true && (record.due >= now || old != null && eligible(record, entry, now, followCalendar, advance5))
         }
     }
     val retained = existing.filter {
         !it.delivered && (when {
             calendarUnavailable && it.entryKey.startsWith("calendar:") -> it.due >= now - LateSnooze
-            it.kind != "event" -> eligible(it, byEntry[it.entryKey], now)
+            it.kind == "snooze" || it.kind == "test" -> eligible(it, byEntry[it.entryKey], now, followCalendar, advance5)
             else -> false
         })
     }
@@ -50,12 +61,18 @@ internal fun planAlarms(
     return AlarmPlan(arm, cancel, deferred)
 }
 
-internal fun eligible(record: AlarmRecord, entry: Entry?, now: Long): Boolean {
+internal fun eligible(
+    record: AlarmRecord,
+    entry: Entry?,
+    now: Long,
+    followCalendar: Boolean = true,
+    advance5: Boolean = false
+): Boolean {
     if (record.kind == "test") return now <= record.due + LateReminder
     if (entry?.key != record.entryKey || entry.start.toEpochMilli() != record.start) return false
     return when (record.kind) {
         "snooze" -> now <= record.due + LateSnooze
-        else -> records(entry).any { it.id == record.id } &&
+        else -> records(entry, followCalendar, advance5).any { it.id == record.id } &&
             (now < entry.end.toEpochMilli() || now <= record.due + LateReminder)
     }
 }
@@ -71,10 +88,17 @@ internal data class AlarmRegistration(val due: Long, val exactRequested: Boolean
 
 internal fun registrationFor(record: AlarmRecord, exact: Boolean) = AlarmRegistration(record.due, exact)
 
-fun records(entry: Entry): List<AlarmRecord> = entry.offsets.distinct().map { offset ->
+fun records(
+    entry: Entry,
+    followCalendar: Boolean = true,
+    advance5: Boolean = false
+): List<AlarmRecord> {
     val start = entry.start.toEpochMilli()
-    val due = start - offset * 60_000L
-    AlarmRecord("${entry.key}:$offset:$due", entry.key, start, due)
+    return effectiveOffsets(entry, followCalendar, advance5).map { offset ->
+        val due = start - offset * 60_000L
+        val kind = if (offset == 5 && (!followCalendar || offset !in entry.offsets)) "advance5" else "event"
+        AlarmRecord("${entry.key}:$offset:$due", entry.key, start, due, kind)
+    }
 }
 
 internal fun reminderImportance(floatingShown: Boolean) =

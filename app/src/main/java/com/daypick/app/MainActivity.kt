@@ -5,6 +5,13 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -113,14 +120,20 @@ private fun Dashboard(app: DayPick, model: DashboardModel, settingsFirst: Boolea
     LaunchedEffect(upcoming?.key, now) {
         if (upcoming?.start?.let { it < now } == true) upcoming = app.schedule.next(options, now)
     }
-    Scaffold(topBar = {
-        TopAppBar(title = { Text(if (screen == Screen.TODAY) "Day Pick" else screen.title, fontWeight = FontWeight.SemiBold) })
-    }, bottomBar = {
-        NavigationBar {
-            for (tab in Screen.entries) NavigationBarItem(selected = screen == tab, onClick = { calendarSettings = false; screen = tab },
-                icon = { Icon(tab.icon(options["icons"]), null) }, label = { Text(tab.title) })
-        }
-    }, floatingActionButton = {
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            TopAppBar(
+                title = { Text(if (screen == Screen.TODAY) "Day Pick" else screen.title, fontWeight = FontWeight.SemiBold) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+            )
+        },
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                for (tab in Screen.entries) NavigationBarItem(selected = screen == tab, onClick = { calendarSettings = false; screen = tab },
+                    icon = { Icon(tab.icon(options["icons"]), null) }, label = { Text(tab.title) })
+            }
+        }, floatingActionButton = {
         if (screen != Screen.SETTINGS) FloatingActionButton(onClick = {
             editPlan = null
             when (screen) {
@@ -130,14 +143,34 @@ private fun Dashboard(app: DayPick, model: DashboardModel, settingsFirst: Boolea
             }
         }) { Icon(Icons.Default.Add, "Add to schedule") }
     }) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            when (screen) {
+        val systemReduced = remember(context) { Motion.isSystemReduced(context) }
+        AnimatedContent(
+            targetState = screen,
+            modifier = Modifier.fillMaxSize().padding(padding),
+            transitionSpec = {
+                val forward = targetState.ordinal >= initialState.ordinal
+                val duration = Motion.duration(
+                    if (forward) Motion.NAV_FORWARD_MS else Motion.NAV_BACK_MS,
+                    options,
+                    systemReduced
+                )
+                if (duration == 0) {
+                    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                } else {
+                    val dir = if (forward) 1 else -1
+                    (slideInHorizontally(tween(duration)) { it / 6 * dir } + fadeIn(tween(duration)))
+                        .togetherWith(slideOutHorizontally(tween(duration)) { -it / 6 * dir } + fadeOut(tween(duration / 2)))
+                }
+            },
+            label = "Main navigation"
+        ) { active ->
+            when (active) {
                 Screen.TODAY -> TodayScreen(today, now, todaysEntries, upcoming,
                     plans.count { !it.routine && !it.complete }, app.calendar.granted,
                     { calendarSettings = true; screen = Screen.SETTINGS }, { detail = it })
                 Screen.CALENDAR -> MonthScreen(selected, today, entries, now, { picked = it.toString() },
                     { detail = it }, { calendarSettings = true; screen = Screen.SETTINGS })
-                Screen.TASKS, Screen.ROUTINE -> PlansScreen(plans, screen == Screen.ROUTINE, {
+                Screen.TASKS, Screen.ROUTINE -> PlansScreen(plans, active == Screen.ROUTINE, {
                     editPlan = it
                     editor = it.routine
                 }, { model.save(it) }, { model.remove(it) })
@@ -208,16 +241,40 @@ private fun TodayScreen(today: LocalDate, now: Instant, agenda: List<Entry>, nex
 @Composable
 private fun MonthScreen(selected: LocalDate, today: LocalDate, entries: List<Entry>, now: Instant,
     change: (LocalDate) -> Unit, detail: (Entry) -> Unit, filter: () -> Unit) {
-    val select = dateFeedback(change)
+    val options = LocalOptions.current
+    val context = LocalContext.current
+    val systemReduced = remember(context) { Motion.isSystemReduced(context) }
+    var slideDirection by remember { mutableIntStateOf(1) }
+    val select = dateFeedback { date ->
+        if (date != selected) {
+            slideDirection = if (date.isAfter(selected)) 1 else -1
+            change(date)
+        }
+    }
     val first = selected.withDayOfMonth(1)
     val weekStart = WeekFields.of(Locale.getDefault()).firstDayOfWeek
     val offset = (first.dayOfWeek.value - weekStart.value + 7) % 7
     val agenda = entries.filter { it.on(selected) }
+    val monthSwitchMs = Motion.duration(Motion.MONTH_SWITCH_MS, options, systemReduced)
+    val dateSwitchMs = Motion.duration(Motion.DATE_SWITCH_MS, options, systemReduced)
     LazyColumn(contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 90.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             DateArrows({ select(selected.minusMonths(1)) }, { select(selected.plusMonths(1)) }) {
-                Text(first.format(DateTimeFormatter.ofPattern("MMMM uuuu")), style = MaterialTheme.typography.titleLarge)
+                AnimatedContent(
+                    targetState = first,
+                    transitionSpec = {
+                        if (monthSwitchMs == 0) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                        else {
+                            val dir = slideDirection
+                            (slideInHorizontally(tween(monthSwitchMs)) { it / 3 * dir } + fadeIn(tween(monthSwitchMs)))
+                                .togetherWith(slideOutHorizontally(tween(monthSwitchMs)) { -it / 3 * dir } + fadeOut(tween(monthSwitchMs / 2)))
+                        }
+                    },
+                    label = "Month title"
+                ) { monthFirst ->
+                    Text(monthFirst.format(DateTimeFormatter.ofPattern("MMMM uuuu")), style = MaterialTheme.typography.titleLarge)
+                }
             }
             Row(Modifier.fillMaxWidth()) {
                 repeat(7) { column ->
@@ -251,8 +308,25 @@ private fun MonthScreen(selected: LocalDate, today: LocalDate, entries: List<Ent
             }
         }
         item { DateStrip(selected, today, entries, select) }
-        item { Text(selected.format(DateTimeFormatter.ofPattern("EEEE, MMMM d")), style = MaterialTheme.typography.titleLarge) }
-        if (agenda.isEmpty()) item { EmptyAgenda() }
-        items(agenda, key = { it.key }) { EntryCard(it, now, { detail(it) }) }
+        item {
+            AnimatedContent(
+                targetState = selected to agenda,
+                transitionSpec = {
+                    if (dateSwitchMs == 0) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                    else {
+                        val dir = slideDirection
+                        (slideInHorizontally(tween(dateSwitchMs)) { it / 4 * dir } + fadeIn(tween(dateSwitchMs)))
+                            .togetherWith(slideOutHorizontally(tween(dateSwitchMs)) { -it / 4 * dir } + fadeOut(tween(dateSwitchMs / 2)))
+                    }
+                },
+                label = "Month agenda"
+            ) { (day, dayItems) ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(day.format(DateTimeFormatter.ofPattern("EEEE, MMMM d")), style = MaterialTheme.typography.titleLarge)
+                    if (dayItems.isEmpty()) EmptyAgenda()
+                    else dayItems.forEach { EntryCard(it, now, { detail(it) }, compact = true) }
+                }
+            }
+        }
     }
 }

@@ -25,16 +25,29 @@ data class Options(val values: Map<String, String> = emptyMap()) {
         "palette" -> "Tonal Spot"
         "seed" -> "297C82"
         "popup", "alert" -> "5"
+        "popupHeight" -> "50"
+        "motionProfile" -> "Smooth"
+        "tileDisplay" -> "Event"
         "snooze" -> "10"
         "corner" -> "24"
         "font", "speed" -> "100"
-        "position" -> "Top"
+        "position" -> "Bottom"
         "icons" -> "Rounded"
         else -> ""
     }
     fun enabled(key: String): Boolean = values[key]?.toBooleanStrictOrNull()
-        ?: (key in listOf("dynamic", "auto", "swipe", "outside", "haptic", "sound", "vibrate", "private"))
-    fun number(key: String): Int = get(key).toInt()
+        ?: (key in listOf(
+            "dynamic", "auto", "swipe", "outside", "haptic", "sound", "vibrate", "private",
+            "advance5", "followCalendar", "autoClearTest"
+        ))
+    fun number(key: String): Int = get(key).toIntOrNull() ?: when (key) {
+        "popupHeight" -> 50
+        "snooze" -> 10
+        "corner" -> 24
+        "font", "speed" -> 100
+        else -> 5
+    }
+    fun heightFraction(): Float = (number("popupHeight").coerceIn(35, 85)) / 100f
     fun calendar(id: Long) = !values["calendar.$id"].equals("false")
 }
 
@@ -93,6 +106,11 @@ data class Entry(
         val formatter = DateTimeFormatter.ofPattern(pattern).withZone(zone)
         return formatter.format(start) + if (isLocalTask) "" else " – " + formatter.format(end)
     }
+
+    fun compactSource(): String {
+        if (source.isBlank()) return ""
+        return if ('@' in source) "Calendar" else source
+    }
 }
 
 @Entity
@@ -137,6 +155,22 @@ fun remaining(now: Instant, start: Instant): String {
         minutes < 60 -> "In $minutes min"
         minutes < 1440 -> "In ${minutes / 60}h ${minutes % 60}m"
         else -> "In ${minutes / 1440}d ${minutes % 1440 / 60}h"
+    }
+}
+
+fun reminderCountdownLabel(now: Instant, start: Instant, end: Instant): String {
+    if (now >= end) return "ENDED"
+    if (now >= start) return "IN PROGRESS"
+    val minutes = (Duration.between(now, start).seconds.coerceAtLeast(0) + 59) / 60
+    return when {
+        minutes <= 0L -> "NOW"
+        minutes < 60L -> "$minutes MIN LEFT"
+        minutes < 1440L -> {
+            val h = minutes / 60
+            val m = minutes % 60
+            if (m == 0L) "${h}H LEFT" else "${h}H ${m}M LEFT"
+        }
+        else -> "${minutes / 1440}D LEFT"
     }
 }
 

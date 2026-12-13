@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.CalendarContract
+import android.service.quicksettings.TileService
 import androidx.room.Room
 import androidx.work.*
 import kotlinx.coroutines.*
@@ -179,7 +180,16 @@ class Reminders(private val app: DayPick) : ReminderScheduling {
             null
         }
         val entries = device.orEmpty() + app.schedule.localEntries(from, until)
-        val plan = planAlarms(entries, existing, now.toEpochMilli(), calendarUnavailable = device == null)
+        val followCalendar = options.enabled("followCalendar")
+        val advance5 = options.enabled("advance5")
+        val plan = planAlarms(
+            entries = entries,
+            existing = existing,
+            now = now.toEpochMilli(),
+            calendarUnavailable = device == null,
+            followCalendar = followCalendar,
+            advance5 = advance5
+        )
         for (old in plan.cancel) {
             if (!old.delivered) disarm(old.id)
             storage.removeAlarm(old.id)
@@ -190,6 +200,7 @@ class Reminders(private val app: DayPick) : ReminderScheduling {
             if (previous[record.id] != record) storage.saveAlarm(record)
             schedule(record)
         }
+        runCatching { TileService.requestListeningState(app, ComponentName(app, ScheduleTile::class.java)) }
         if (device == null) throw CalendarReadUnavailable()
     }
 
@@ -247,47 +258,86 @@ class Reminders(private val app: DayPick) : ReminderScheduling {
                 else app.calendar.entries(from, until, options)
             entries.firstOrNull { it.key == record.entryKey }
         }
-        if (entry == null || !eligible(record, entry, now)) {
+        val followCalendar = options.enabled("followCalendar")
+        val advance5 = options.enabled("advance5")
+        if (entry == null || !eligible(record, entry, now, followCalendar, advance5)) {
             storage.removeAlarm(id)
             return@withLock
         }
         if (storage.claim(id) != 1) return@withLock
-        val view = PendingIntent.getActivity(app, 0, PopupActivity.intent(app, entry.start.date(), entry.key)
-            .setData(Uri.Builder().scheme("daypick").authority("view").appendPath(id).build()),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val payload = ReminderPopupPayload(
+            alarmId = id,
+            entry = entry,
+            kind = record.kind,
+            onSnooze = { app.scope.launch { snooze(id) } },
+            onDismiss = { onPopupDismissed(id, record.kind) }
+        )
+        val shown = options.enabled("overlay") && withContext(Dispatchers.Main) {
+            app.overlay.show(payload)
+        }
+        val keepRecord = if (shown) {
+            options.enabled("keepNotification") && !(record.kind == "test" && options.enabled("autoClearTest"))
+        } else {
+            true
+        }
+        if (!keepRecord || !canNotify) return@withLock
+        postNotification(id, entry, record.kind, shown, options)
+    }
+
+    suspend fun postFallbackNotification(id: String, entry: Entry, kind: String) {
+        if (!canNotify) return
+        val options = app.options.state.first()
+        postNotification(id, entry, kind, floatingShown = false, options = options)
+    }
+
+    fun onPopupDismissed(id: String, kind: String) {
+        if (id.isBlank()) return
+        app.scope.launch {
+            val options = app.options.state.first()
+            val shouldClear = (kind == "test" && options.enabled("autoClearTest")) || !options.enabled("keepNotification")
+            if (shouldClear) {
+                notificationManager.cancel(id, 1)
+            }
+        }
+    }
+
+    private fun postNotification(id: String, entry: Entry, kind: String, floatingShown: Boolean, options: Options) {
+        val view = PendingIntent.getActivity(
+            app,
+            0,
+            PopupActivity.reminderIntent(app, id, kind, entry)
+                .setData(Uri.Builder().scheme("daypick").authority("view").appendPath(id).build()),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
         val snooze = broadcast(id, "snooze")
         val details = buildString {
             append(entry.time(options["clock"], android.text.format.DateFormat.is24HourFormat(app)))
             if (entry.location.isNotBlank()) append(" · ").append(entry.location)
             append(" · ").append(remaining(Instant.now(), entry.start))
         }
-        val shown = options.enabled("overlay") && withContext(Dispatchers.Main) {
-            val startOptions = ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(
-                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE)
-            app.overlay.show(entry.title, details, options, { snooze.send() }, { view.send(startOptions.toBundle()) })
-        }
-        if (!canNotify) return@withLock
         val sound = options.enabled("sound")
         val vibration = options.enabled("vibrate")
-        val channel = if (shown) "overlay-records" else "reminders-$sound-$vibration"
+        val channel = if (floatingShown) "overlay-records" else "reminders-$sound-$vibration"
         notificationManager.createNotificationChannel(NotificationChannel(channel,
-            if (shown) "Floating reminder history" else "Reminders (sound $sound, vibration $vibration)",
-            reminderImportance(shown)).apply {
-            if (!sound || shown) setSound(null, null)
-            enableVibration(!shown && vibration)
+            if (floatingShown) "Floating reminder history" else "Reminders (sound $sound, vibration $vibration)",
+            reminderImportance(floatingShown)).apply {
+            if (!sound || floatingShown) setSound(null, null)
+            enableVibration(!floatingShown && vibration)
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         })
         val delete = PendingIntent.getBroadcast(app, 0, Intent(app, DismissReminder::class.java)
             .setData(dismissUri(id)), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val notification = Notification.Builder(app, channel).setSmallIcon(R.drawable.ic_calendar)
+        val builder = Notification.Builder(app, channel).setSmallIcon(R.drawable.ic_calendar)
             .setContentTitle(entry.title).setContentText(details).setStyle(Notification.BigTextStyle().bigText(details))
             .setContentIntent(view).setAutoCancel(true).setCategory(Notification.CATEGORY_REMINDER)
             .setVisibility(if (options.enabled("private")) Notification.VISIBILITY_PRIVATE else Notification.VISIBILITY_PUBLIC)
             .addAction(Notification.Action.Builder(null, "Snooze", snooze).build())
-            .addAction(Notification.Action.Builder(null, "View event", view).build())
+            .addAction(Notification.Action.Builder(null, "View", view).build())
             .addAction(Notification.Action.Builder(null, "Dismiss", delete).build())
-            .build()
-        runCatching { notificationManager.notify(id, 1, notification) }
+        if (kind == "test" && options.enabled("autoClearTest")) {
+            builder.setTimeoutAfter(30_000L)
+        }
+        runCatching { notificationManager.notify(id, 1, builder.build()) }
     }
 }
 

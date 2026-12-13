@@ -105,24 +105,26 @@ fun DateArrows(previous: () -> Unit, next: () -> Unit, center: @Composable () ->
 }
 
 @Composable
-fun EntryCard(entry: Entry, now: Instant, open: () -> Unit, modifier: Modifier = Modifier) {
+fun EntryCard(entry: Entry, now: Instant, open: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
     val options = LocalOptions.current
     val context = LocalContext.current
     val ongoing = !entry.allDay && now >= entry.start && now < entry.end
+    val sourceText = if (compact) entry.compactSource() else entry.source
+    val timeText = entry.time(options["clock"], android.text.format.DateFormat.is24HourFormat(context))
+    val metaLine = if (sourceText.isNotBlank()) "$timeText · $sourceText" else timeText
     Surface(onClick = open, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-        color = if (ongoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
-        Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        color = if (ongoing) MaterialTheme.colorScheme.primaryContainer else if (compact) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.padding(if (compact) 12.dp else 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(4.dp).height(42.dp).background(
+            Box(Modifier.width(4.dp).height(if (compact) 36.dp else 42.dp).background(
                 if (entry.eventId != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
                 CircleShape))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Text(entry.time(options["clock"], android.text.format.DateFormat.is24HourFormat(context)) +
-                    " · " + entry.source, style = MaterialTheme.typography.bodyMedium)
-                if (entry.location.isNotBlank()) Text(entry.location, style = MaterialTheme.typography.bodySmall)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis)
+                Text(metaLine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (entry.location.isNotBlank()) Text(entry.location, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (ongoing) Text("Now", style = MaterialTheme.typography.labelMedium)
+            if (ongoing) Text("Now", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         }
     }
 }

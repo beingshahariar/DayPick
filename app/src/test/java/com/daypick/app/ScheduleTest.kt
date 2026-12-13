@@ -82,4 +82,16 @@ class ScheduleTest {
         assertFalse(configured.calendar(9))
         assertEquals("Manual", configured["popup"])
     }
+
+    @Test fun softDarkTonalSurfacesLiftNearBlackWhilePreservingAmoledAndHierarchy() {
+        val base = colors(0xff297c82.toInt(), "Tonal Spot", dark = true)
+        val softened = softenDarkTonalSurfaces(base, dark = true, amoled = false)
+        assertTrue(softened.surface.luminance() > base.surface.luminance())
+        assertTrue(softened.surfaceContainerHigh.luminance() > softened.surfaceContainer.luminance())
+        assertTrue(softened.surfaceContainer.luminance() > softened.surface.luminance())
+
+        val amoled = softenDarkTonalSurfaces(base, dark = true, amoled = true)
+        assertEquals(androidx.compose.ui.graphics.Color.Black, amoled.surface)
+        assertEquals(androidx.compose.ui.graphics.Color.Black, amoled.background)
+    }
 }
