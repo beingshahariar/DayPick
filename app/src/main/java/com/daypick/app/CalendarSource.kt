@@ -148,8 +148,9 @@ class Schedule(private val calendar: ScheduleSource, private val plans: suspend 
         buildList {
             for (plan in plans()) {
                 ensureActive()
-                if (plan.routine) {
-                    if (!plan.active) continue
+                val isRepeating = plan.routine || (plan.repeatRule.isNotBlank() && plan.repeatRule != "NONE")
+                if (isRepeating) {
+                    if (!plan.active || plan.complete) continue
                     val first = maxOf(from.minusDays(1), LocalDate.parse(plan.date))
                     for (day in generateSequence(first) { it.plusDays(1) }.takeWhile { it < until }) {
                         val entry = plan.occurrence(day, zone) ?: continue

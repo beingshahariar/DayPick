@@ -12,6 +12,8 @@ import android.os.SystemClock
 import android.provider.CalendarContract
 import android.service.quicksettings.TileService
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.work.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
@@ -20,10 +22,29 @@ import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
+private val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Plan ADD COLUMN allDay INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE Plan ADD COLUMN endDate TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE Plan ADD COLUMN timezone TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE Plan ADD COLUMN people TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE Plan ADD COLUMN meetingUrl TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE Plan ADD COLUMN location TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE Plan ADD COLUMN repeatRule TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE Plan ADD COLUMN repeatEnd TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE Plan ADD COLUMN allDayReminderTime TEXT NOT NULL DEFAULT ''")
+    }
+}
+
 class DayPick : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val options by lazy { Preferences(this) }
-    val storage by lazy { Room.databaseBuilder(this, DayDatabase::class.java, "daypick.db").build().storage() }
+    val storage by lazy {
+        Room.databaseBuilder(this, DayDatabase::class.java, "daypick.db")
+            .addMigrations(MIGRATION_1_2)
+            .build()
+            .storage()
+    }
     val calendar by lazy { DeviceCalendar(this) }
     val schedule by lazy { Schedule(calendar, storage::plans) }
     val reminders by lazy { Reminders(this) }

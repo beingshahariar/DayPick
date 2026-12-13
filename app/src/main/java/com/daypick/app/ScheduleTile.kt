@@ -100,12 +100,14 @@ class ScheduleTile : TileService() {
     override fun onClick() {
         super.onClick()
         val open = Runnable {
+            val anim = android.app.ActivityOptions.makeCustomAnimation(this, 0, 0).toBundle()
             startActivityAndCollapse(
                 PendingIntent.getActivity(
                     this,
                     0,
                     PopupActivity.intent(this),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    anim
                 )
             )
         }

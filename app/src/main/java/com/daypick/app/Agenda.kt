@@ -139,6 +139,18 @@ fun EntryDetails(entry: Entry, close: () -> Unit) {
             Text(entry.time(options["clock"], android.text.format.DateFormat.is24HourFormat(context)))
             Text(entry.source)
             if (entry.location.isNotBlank()) Text(entry.location)
+            if (entry.people.isNotBlank()) Text("People · ${entry.people}")
+            if (entry.meetingUrl.isNotBlank()) {
+                OutlinedButton(onClick = {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(entry.meetingUrl)).apply {
+                            if (context is PopupActivity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        })
+                    }.onFailure {
+                        Toast.makeText(context, "Unable to open meeting link", Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text("Join meeting") }
+            }
             if (entry.offsets.isNotEmpty()) Text("Reminders · " + entry.offsets.joinToString(" · ") {
                 if (it == 0) "At start" else "$it min before"
             })

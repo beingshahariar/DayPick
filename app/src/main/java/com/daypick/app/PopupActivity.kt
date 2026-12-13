@@ -21,6 +21,9 @@ class PopupActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+        overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        window.setWindowAnimations(0)
         enableEdgeToEdge()
         request = intent
         generation = savedInstanceState?.getInt("popupGeneration") ?: 0

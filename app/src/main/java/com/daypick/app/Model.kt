@@ -65,22 +65,90 @@ data class Plan(
     val offsets: String = "",
     val priority: String = "Normal",
     val category: String = "",
-    val notes: String = ""
+    val notes: String = "",
+    val allDay: Boolean = false,
+    val endDate: String = "",
+    val timezone: String = "",
+    val people: String = "",
+    val meetingUrl: String = "",
+    val location: String = "",
+    val repeatRule: String = "",
+    val repeatEnd: String = "",
+    val allDayReminderTime: String = ""
 ) {
     fun minutes() = offsets.split(',').mapNotNull { it.trim().toIntOrNull() }
         .filter { it in 0..10080 }.distinct().sortedDescending()
 
+    fun effectiveZone(fallback: ZoneId): ZoneId =
+        timezone.takeIf { it.isNotBlank() }?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: fallback
+
     fun occurrence(day: LocalDate, zone: ZoneId): Entry? {
-        if (routine) {
-            if (!active || day < LocalDate.parse(date) || days and (1 shl (day.dayOfWeek.value - 1)) == 0) return null
-        } else if (complete || day.toString() != date) return null
+        val startDate = LocalDate.parse(date)
+        val isRepeating = routine || (repeatRule.isNotBlank() && repeatRule != "NONE")
+        if (isRepeating) {
+            if (!active || complete || day < startDate) return null
+            if (repeatEnd.isNotBlank()) {
+                val endLimit = runCatching { LocalDate.parse(repeatEnd) }.getOrNull()
+                if (endLimit != null && day > endLimit) return null
+            }
+            val matches = when (repeatRule) {
+                "MONTHLY" -> day.dayOfMonth == startDate.dayOfMonth
+                "DAILY" -> true
+                else -> days and (1 shl (day.dayOfWeek.value - 1)) != 0
+            }
+            if (!matches) return null
+        } else if (complete || day != startDate) return null
+
+        val effective = effectiveZone(zone)
+        val sourceLabel = when {
+            category.isNotBlank() -> category
+            routine -> "Routine"
+            else -> "Task"
+        }
+        if (allDay) {
+            val begins = day.atStartOfDay(effective).toInstant()
+            val ends = day.plusDays(1).atStartOfDay(effective).toInstant()
+            val anchor = allDayReminderTime.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { day.atTime(LocalTime.parse(raw)).atZone(effective).toInstant() }.getOrNull()
+            }
+            return Entry(
+                key = "local:$id:$day",
+                title = title,
+                start = begins,
+                end = ends,
+                allDay = true,
+                location = location,
+                source = sourceLabel,
+                notes = notes,
+                offsets = minutes(),
+                reminderAnchor = anchor,
+                people = people,
+                meetingUrl = meetingUrl
+            )
+        }
         val from = LocalTime.parse(start)
         val until = LocalTime.parse(end)
-        val begins = day.atTime(from).atZone(zone).toInstant()
-        val lastDay = if (routine && until < from) day.plusDays(1) else day
-        val ends = lastDay.atTime(until).atZone(zone).toInstant().coerceAtLeast(begins.plusSeconds(60))
-        return Entry("local:$id:$day", title, begins, ends, false, "", if (routine) "Routine" else "Task",
-            notes, minutes())
+        val begins = day.atTime(from).atZone(effective).toInstant()
+        val lastDay = when {
+            !isRepeating && endDate.isNotBlank() -> runCatching { LocalDate.parse(endDate) }.getOrNull()?.coerceAtLeast(day) ?: day
+            isRepeating && until < from -> day.plusDays(1)
+            else -> day
+        }
+        val ends = lastDay.atTime(until).atZone(effective).toInstant().coerceAtLeast(begins.plusSeconds(60))
+        return Entry(
+            key = "local:$id:$day",
+            title = title,
+            start = begins,
+            end = ends,
+            allDay = false,
+            location = location,
+            source = sourceLabel,
+            notes = notes,
+            offsets = minutes(),
+            reminderAnchor = null,
+            people = people,
+            meetingUrl = meetingUrl
+        )
     }
 }
 
@@ -96,9 +164,12 @@ data class Entry(
     val offsets: List<Int>,
     val eventId: Long? = null,
     val originalStart: Long = start.toEpochMilli(),
-    val originalEnd: Long = end.toEpochMilli()
+    val originalEnd: Long = end.toEpochMilli(),
+    val reminderAnchor: Instant? = null,
+    val people: String = "",
+    val meetingUrl: String = ""
 ) {
-    val isLocalTask: Boolean get() = eventId == null && key.startsWith("local:") && source == "Task"
+    val isLocalTask: Boolean get() = eventId == null && key.startsWith("local:") && source != "Routine"
 
     fun time(clock: String, system24: Boolean, zone: ZoneId = ZoneId.systemDefault()): String {
         if (allDay) return "All day"
@@ -138,7 +209,7 @@ interface Storage {
     suspend fun claim(id: String): Int
 }
 
-@Database(entities = [Plan::class, AlarmRecord::class], version = 1, exportSchema = true)
+@Database(entities = [Plan::class, AlarmRecord::class], version = 2, exportSchema = true)
 abstract class DayDatabase : RoomDatabase() {
     abstract fun storage(): Storage
 }

@@ -93,9 +93,13 @@ fun records(
     followCalendar: Boolean = true,
     advance5: Boolean = false
 ): List<AlarmRecord> {
+    if (entry.allDay && entry.eventId == null && entry.reminderAnchor == null) {
+        return emptyList()
+    }
     val start = entry.start.toEpochMilli()
+    val anchor = (entry.reminderAnchor ?: entry.start).toEpochMilli()
     return effectiveOffsets(entry, followCalendar, advance5).map { offset ->
-        val due = start - offset * 60_000L
+        val due = anchor - offset * 60_000L
         val kind = if (offset == 5 && (!followCalendar || offset !in entry.offsets)) "advance5" else "event"
         AlarmRecord("${entry.key}:$offset:$due", entry.key, start, due, kind)
     }
