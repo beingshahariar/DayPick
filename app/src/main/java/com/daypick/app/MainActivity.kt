@@ -1,0 +1,258 @@
+package com.daypick.app
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import java.time.*
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.time.temporal.WeekFields
+import java.util.Locale
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val app = application as DayPick
+        val model = ViewModelProvider(this, object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = DashboardModel(app) as T
+        })[DashboardModel::class.java]
+        setContent {
+            val options by model.options.collectAsStateWithLifecycle()
+            DayTheme(options) {
+                Dashboard(app, model, intent.action == "android.service.quicksettings.action.QS_TILE_PREFERENCES")
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        (application as DayPick).refreshOnOpen()
+    }
+}
+
+class DashboardModel(private val app: DayPick) : ViewModel() {
+    val options = app.options.state.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Options())
+    val plans = app.storage.observePlans().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    fun save(plan: Plan) = viewModelScope.launch { app.storage.save(plan); app.refresh() }
+    fun remove(plan: Plan) = viewModelScope.launch { app.storage.remove(plan); app.refresh() }
+    fun option(key: String, value: String) = viewModelScope.launch {
+        app.options.set(key, value)
+        if (key.startsWith("calendar.")) app.refresh()
+    }
+}
+
+private enum class Screen(val title: String) {
+    TODAY("Today"), CALENDAR("Calendar"), TASKS("Tasks"), ROUTINE("Routine"), SETTINGS("Settings");
+
+    fun icon(style: String): ImageVector = when (this) {
+        TODAY -> when (style) { "Filled" -> Icons.Filled.Home; "Outlined" -> Icons.Outlined.Home; else -> Icons.Rounded.Home }
+        CALENDAR -> when (style) { "Filled" -> Icons.Filled.DateRange; "Outlined" -> Icons.Outlined.DateRange; else -> Icons.Rounded.DateRange }
+        TASKS -> when (style) { "Filled" -> Icons.Filled.CheckCircle; "Outlined" -> Icons.Outlined.CheckCircle; else -> Icons.Rounded.CheckCircle }
+        ROUTINE -> when (style) { "Filled" -> Icons.Filled.Refresh; "Outlined" -> Icons.Outlined.Refresh; else -> Icons.Rounded.Refresh }
+        SETTINGS -> when (style) { "Filled" -> Icons.Filled.Settings; "Outlined" -> Icons.Outlined.Settings; else -> Icons.Rounded.Settings }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Dashboard(app: DayPick, model: DashboardModel, settingsFirst: Boolean) {
+    val options = LocalOptions.current
+    val context = LocalContext.current
+    val plans by model.plans.collectAsStateWithLifecycle()
+    val now = rememberNow()
+    val today = now.date()
+    var screen by rememberSaveable { mutableStateOf(if (settingsFirst) Screen.SETTINGS else Screen.TODAY) }
+    var calendarSettings by rememberSaveable { mutableStateOf(false) }
+    var picked by rememberSaveable { mutableStateOf(today.toString()) }
+    val selected = LocalDate.parse(picked)
+    var entries by remember { mutableStateOf(emptyList<Entry>()) }
+    var todaysEntries by remember { mutableStateOf(emptyList<Entry>()) }
+    var upcoming by remember { mutableStateOf<Entry?>(null) }
+    var detail by remember { mutableStateOf<Entry?>(null) }
+    var editor by remember { mutableStateOf<Boolean?>(null) }
+    var editPlan by remember { mutableStateOf<Plan?>(null) }
+    var quickAdd by remember { mutableStateOf(false) }
+    val refresh = rememberCalendarRevision(app)
+    val month = selected.withDayOfMonth(1)
+    LaunchedEffect(month, today, plans, options, refresh) {
+        entries = app.schedule.entries(month.minusDays(14), month.plusMonths(1).plusDays(14), options)
+        todaysEntries = if (today >= month.minusDays(14) && today < month.plusMonths(1).plusDays(14)) {
+            entries.filter { it.on(today) }
+        } else app.schedule.entries(today, today.plusDays(1), options)
+        upcoming = app.schedule.next(options)
+    }
+    LaunchedEffect(upcoming?.key, now) {
+        if (upcoming?.start?.let { it < now } == true) upcoming = app.schedule.next(options, now)
+    }
+    Scaffold(topBar = {
+        TopAppBar(title = { Text(if (screen == Screen.TODAY) "Day Pick" else screen.title, fontWeight = FontWeight.SemiBold) })
+    }, bottomBar = {
+        NavigationBar {
+            for (tab in Screen.entries) NavigationBarItem(selected = screen == tab, onClick = { calendarSettings = false; screen = tab },
+                icon = { Icon(tab.icon(options["icons"]), null) }, label = { Text(tab.title) })
+        }
+    }, floatingActionButton = {
+        if (screen != Screen.SETTINGS) FloatingActionButton(onClick = {
+            editPlan = null
+            when (screen) {
+                Screen.TASKS -> editor = false
+                Screen.ROUTINE -> editor = true
+                else -> quickAdd = true
+            }
+        }) { Icon(Icons.Default.Add, "Add to schedule") }
+    }) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            when (screen) {
+                Screen.TODAY -> TodayScreen(today, now, todaysEntries, upcoming,
+                    plans.count { !it.routine && !it.complete }, app.calendar.granted,
+                    { calendarSettings = true; screen = Screen.SETTINGS }, { detail = it })
+                Screen.CALENDAR -> MonthScreen(selected, today, entries, now, { picked = it.toString() },
+                    { detail = it }, { calendarSettings = true; screen = Screen.SETTINGS })
+                Screen.TASKS, Screen.ROUTINE -> PlansScreen(plans, screen == Screen.ROUTINE, {
+                    editPlan = it
+                    editor = it.routine
+                }, { model.save(it) }, { model.remove(it) })
+                Screen.SETTINGS -> SettingsScreen(app, calendarSettings) { key, value -> model.option(key, value) }
+            }
+        }
+    }
+    OpenEntry(detail) { detail = null }
+    editor?.let { routine ->
+        PlanEditor(routine, editPlan, if (screen == Screen.CALENDAR) selected else today, { editor = null }) {
+            model.save(it)
+            editor = null
+        }
+    }
+    if (quickAdd) AlertDialog(onDismissRequest = { quickAdd = false }, title = { Text("Add to your schedule") },
+        text = { Column { 
+            TextButton(onClick = { quickAdd = false; context.openCalendar(if (screen == Screen.CALENDAR) selected else today, add = true) }) { Text("Calendar event") }
+            TextButton(onClick = { quickAdd = false; editor = false }) { Text("Local task") }
+            TextButton(onClick = { quickAdd = false; editor = true }) { Text("Routine") }
+        } }, confirmButton = { TextButton(onClick = { quickAdd = false }) { Text("Cancel") } })
+}
+
+@Composable
+private fun TodayScreen(today: LocalDate, now: Instant, agenda: List<Entry>, next: Entry?, pending: Int,
+    connected: Boolean, settings: () -> Unit, detail: (Entry) -> Unit) {
+    val summary = remember(agenda) { summarize(agenda) }
+    LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 90.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text(today.format(DateTimeFormatter.ofPattern("EEEE, MMMM d")), style = MaterialTheme.typography.headlineMedium)
+        }
+        item {
+            Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primaryContainer) {
+                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Next up", style = MaterialTheme.typography.labelLarge)
+                    Text(next?.title ?: "Your schedule is clear", style = MaterialTheme.typography.headlineSmall)
+                    if (next != null) {
+                        Text(remaining(now, next.start) + " · " + next.source)
+                        TextButton(onClick = { detail(next) }) { Text("View details") }
+                    }
+                }
+            }
+        }
+        if (!connected) item { OutlinedButton(onClick = settings) { Text("Connect device calendars") } }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(agenda.count { it.source != "Task" } to "Scheduled", pending to "Pending tasks").forEach { (number, label) ->
+                    Surface(Modifier.weight(1f), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text(number.toString(), style = MaterialTheme.typography.headlineMedium)
+                            Text(label, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+        }
+        if (summary.overlaps > 0 || summary.gaps.isNotEmpty()) item {
+            Text(listOfNotNull(summary.overlaps.takeIf { it > 0 }?.let { "$it overlapping blocks" },
+                summary.gaps.maxOrNull()?.let { "Longest gap · $it min" }).joinToString("   ·   "),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        item { Text("Timeline", style = MaterialTheme.typography.titleLarge) }
+        if (agenda.isEmpty()) item { EmptyAgenda() }
+        items(agenda, key = { it.key }) { EntryCard(it, now, { detail(it) }) }
+    }
+}
+
+@Composable
+private fun MonthScreen(selected: LocalDate, today: LocalDate, entries: List<Entry>, now: Instant,
+    change: (LocalDate) -> Unit, detail: (Entry) -> Unit, filter: () -> Unit) {
+    val select = dateFeedback(change)
+    val first = selected.withDayOfMonth(1)
+    val weekStart = WeekFields.of(Locale.getDefault()).firstDayOfWeek
+    val offset = (first.dayOfWeek.value - weekStart.value + 7) % 7
+    val agenda = entries.filter { it.on(selected) }
+    LazyColumn(contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 90.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            DateArrows({ select(selected.minusMonths(1)) }, { select(selected.plusMonths(1)) }) {
+                Text(first.format(DateTimeFormatter.ofPattern("MMMM uuuu")), style = MaterialTheme.typography.titleLarge)
+            }
+            Row(Modifier.fillMaxWidth()) {
+                repeat(7) { column ->
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Text(weekStart.plus(column.toLong()).getDisplayName(TextStyle.SHORT, Locale.getDefault()), style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+            repeat((offset + first.lengthOfMonth() + 6) / 7) { week ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    repeat(7) { column ->
+                        val day = first.plusDays((week * 7 + column - offset).toLong())
+                        val count = entries.count { it.on(day) }
+                        Surface(onClick = { select(day) }, modifier = Modifier.weight(1f).heightIn(min = 46.dp),
+                            color = if (day == selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                            shape = MaterialTheme.shapes.medium,
+                            border = if (day == today) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null) {
+                            Column(Modifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(day.dayOfMonth.toString(), color = if (day.month == first.month) MaterialTheme.colorScheme.onSurface
+                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .7f))
+                                if (count > 0) Text(count.toString(), style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { select(today) }) { Text("Today") }
+                TextButton(onClick = filter) { Text("Calendar sources") }
+            }
+        }
+        item { DateStrip(selected, today, entries, select) }
+        item { Text(selected.format(DateTimeFormatter.ofPattern("EEEE, MMMM d")), style = MaterialTheme.typography.titleLarge) }
+        if (agenda.isEmpty()) item { EmptyAgenda() }
+        items(agenda, key = { it.key }) { EntryCard(it, now, { detail(it) }) }
+    }
+}

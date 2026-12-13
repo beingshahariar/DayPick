@@ -1,0 +1,177 @@
+package com.daypick.app
+
+import android.content.ContentUris
+import android.content.Context
+import android.content.Intent
+import android.provider.CalendarContract
+import android.widget.Toast
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import kotlinx.coroutines.flow.collect
+import java.time.*
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
+
+fun Context.openCalendar(day: LocalDate, entry: Entry? = null, add: Boolean = false) {
+    val intent = when {
+        add -> Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+            .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, day.atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+        entry?.eventId != null -> Intent(Intent.ACTION_VIEW,
+            ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, entry.eventId))
+            .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, entry.originalStart)
+            .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, entry.originalEnd)
+        else -> Intent(Intent.ACTION_VIEW, CalendarContract.CONTENT_URI.buildUpon().appendPath("time")
+            .appendPath(day.instant().toEpochMilli().toString()).build())
+    }
+    if (this is PopupActivity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { startActivity(intent) }.onFailure {
+        Toast.makeText(this, "No compatible calendar app is available", Toast.LENGTH_LONG).show()
+    }
+}
+
+@Composable
+fun dateFeedback(change: (LocalDate) -> Unit): (LocalDate) -> Unit {
+    val options = LocalOptions.current
+    val haptic = LocalHapticFeedback.current
+    return { day ->
+        if (options.enabled("haptic")) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        change(day)
+    }
+}
+
+@Composable
+fun DateStrip(day: LocalDate, today: LocalDate, entries: List<Entry>, change: (LocalDate) -> Unit,
+    scrolling: (Boolean) -> Unit = {}) {
+    val first = today.minusDays(3650)
+    val last = today.plusDays(3650)
+    val state = rememberLazyListState((day.toEpochDay() - first.toEpochDay()).toInt().coerceIn(3, 7300) - 3)
+    LaunchedEffect(day) {
+        val index = (day.toEpochDay() - first.toEpochDay()).toInt().coerceIn(0, 7300)
+        if (state.layoutInfo.visibleItemsInfo.none { it.index == index }) state.scrollToItem((index - 3).coerceAtLeast(0))
+    }
+    val onScrolling by rememberUpdatedState(scrolling)
+    LaunchedEffect(state) {
+        snapshotFlow { state.isScrollInProgress }.collect { onScrolling(it) }
+    }
+    LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items((last.toEpochDay() - first.toEpochDay()).toInt() + 1, key = { first.toEpochDay() + it }) { index ->
+            val date = first.plusDays(index.toLong())
+            val selected = date == day
+            val count = entries.count { it.on(date) }
+            Surface(onClick = { change(date) }, shape = MaterialTheme.shapes.large,
+                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                border = if (date == today) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null) {
+                Column(Modifier.widthIn(min = 48.dp).padding(vertical = 7.dp, horizontal = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()), style = MaterialTheme.typography.labelSmall)
+                    Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.titleMedium)
+                    Text(if (count == 0) " " else if (count == 1) "1 item" else "$count items",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun DateArrows(previous: () -> Unit, next: () -> Unit, center: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        IconButton(onClick = previous) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous date") }
+        center()
+        IconButton(onClick = next) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next date") }
+    }
+}
+
+@Composable
+fun EntryCard(entry: Entry, now: Instant, open: () -> Unit, modifier: Modifier = Modifier) {
+    val options = LocalOptions.current
+    val context = LocalContext.current
+    val ongoing = !entry.allDay && now >= entry.start && now < entry.end
+    Surface(onClick = open, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+        color = if (ongoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(4.dp).height(42.dp).background(
+                if (entry.eventId != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
+                CircleShape))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(entry.time(options["clock"], android.text.format.DateFormat.is24HourFormat(context)) +
+                    " · " + entry.source, style = MaterialTheme.typography.bodyMedium)
+                if (entry.location.isNotBlank()) Text(entry.location, style = MaterialTheme.typography.bodySmall)
+            }
+            if (ongoing) Text("Now", style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+fun EntryDetails(entry: Entry, close: () -> Unit) {
+    val context = LocalContext.current
+    val options = LocalOptions.current
+    AlertDialog(onDismissRequest = close, title = { Text(entry.title) }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(entry.start.date().format(DateTimeFormatter.ofPattern("EEEE, MMMM d, uuuu")))
+            Text(entry.time(options["clock"], android.text.format.DateFormat.is24HourFormat(context)))
+            Text(entry.source)
+            if (entry.location.isNotBlank()) Text(entry.location)
+            if (entry.offsets.isNotEmpty()) Text("Reminders · " + entry.offsets.joinToString(" · ") {
+                if (it == 0) "At start" else "$it min before"
+            })
+            if (entry.notes.isNotBlank()) Text(entry.notes)
+        }
+    }, confirmButton = { TextButton(onClick = close) { Text("Done") } },
+        dismissButton = if (entry.eventId != null) {
+            { TextButton(onClick = { context.openCalendar(entry.start.date(), entry) }) { Text("Open in Calendar") } }
+        } else null)
+}
+
+@Composable
+fun EmptyAgenda(text: String = "Nothing scheduled for this date.") {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth()) {
+        Text(text, Modifier.padding(horizontal = 18.dp, vertical = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+fun rememberNow(): Instant {
+    var now by remember { mutableStateOf(Instant.now()) }
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    LaunchedEffect(lifecycle) {
+        if (!lifecycle.isAtLeast(Lifecycle.State.STARTED)) return@LaunchedEffect
+        while (true) {
+            now = Instant.now()
+            kotlinx.coroutines.delay(15_000)
+        }
+    }
+    return now
+}
+
+@Composable
+fun OpenEntry(entry: Entry?, close: () -> Unit) {
+    if (entry != null) EntryDetails(entry, close)
+}
+

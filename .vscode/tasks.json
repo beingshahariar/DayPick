@@ -1,0 +1,11 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "Day Pick: Build APK", "type": "process", "command": "powershell.exe", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/build-apk.ps1"], "group": { "kind": "build", "isDefault": true }, "problemMatcher": [] },
+    { "label": "Day Pick: Build Release APK", "type": "process", "command": "powershell.exe", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/build-apk.ps1", "-Mode", "Release"], "problemMatcher": [] },
+    { "label": "Day Pick: Run Tests", "type": "process", "command": "powershell.exe", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/build-apk.ps1", "-Mode", "Test"], "group": "test", "problemMatcher": [] },
+    { "label": "Day Pick: Install APK via ADB", "type": "process", "command": "powershell.exe", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/install-apk.ps1"], "problemMatcher": [] },
+    { "label": "Day Pick: Open APK Folder", "type": "shell", "command": "./open-apk-folder.bat", "problemMatcher": [] },
+    { "label": "Day Pick: Clean Build", "type": "process", "command": "powershell.exe", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/build-apk.ps1", "-Mode", "Clean"], "problemMatcher": [] }
+  ]
+}

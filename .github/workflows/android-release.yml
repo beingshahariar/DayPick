@@ -1,0 +1,129 @@
+name: Android Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Test, Build, and Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 37.2 platform and Build-Tools 37.0.0
+        run: |
+          yes | sdkmanager --licenses > /dev/null
+          sdkmanager "platforms;android-37.2" "build-tools;37.0.0" "platform-tools"
+
+      - name: Make Gradle Wrapper executable
+        run: chmod +x gradlew
+
+      - name: Run unit tests and Android Lint
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug --no-daemon --console=plain
+
+      - name: Extract app version
+        id: version
+        run: |
+          VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          if [ -z "$VERSION_NAME" ]; then
+            echo "Could not determine versionName from app/build.gradle.kts"
+            exit 1
+          fi
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="v${VERSION_NAME}"
+          fi
+          echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify release signing secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.DAYPICK_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.DAYPICK_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.DAYPICK_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.DAYPICK_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "::error::Missing persistent release signing secrets. Configure DAYPICK_KEYSTORE_BASE64, DAYPICK_STORE_PASSWORD, DAYPICK_KEY_ALIAS, and DAYPICK_KEY_PASSWORD in GitHub repository Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Decode release keystore and build signed release APK
+        env:
+          KEYSTORE_B64: ${{ secrets.DAYPICK_KEYSTORE_BASE64 }}
+          DAYPICK_KEYSTORE: ${{ runner.temp }}/daypick-release.jks
+          DAYPICK_STORE_PASSWORD: ${{ secrets.DAYPICK_STORE_PASSWORD }}
+          DAYPICK_KEY_ALIAS: ${{ secrets.DAYPICK_KEY_ALIAS }}
+          DAYPICK_KEY_PASSWORD: ${{ secrets.DAYPICK_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 --decode > "$DAYPICK_KEYSTORE"
+          ./gradlew :app:assembleRelease --no-daemon --console=plain
+          rm -f "$DAYPICK_KEYSTORE"
+
+      - name: Verify APK signature and package release artifact
+        id: package
+        run: |
+          APK_SRC="app/build/outputs/apk/release/app-release.apk"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$APK_SRC"
+          OUT_DIR="dist"
+          mkdir -p "$OUT_DIR"
+          APK_NAME="DayPick-v${{ steps.version.outputs.name }}-release.apk"
+          cp "$APK_SRC" "$OUT_DIR/$APK_NAME"
+          (cd "$OUT_DIR" && sha256sum "$APK_NAME" > "${APK_NAME}.sha256")
+          echo "apk_path=$OUT_DIR/$APK_NAME" >> "$GITHUB_OUTPUT"
+          echo "sha_path=$OUT_DIR/${APK_NAME}.sha256" >> "$GITHUB_OUTPUT"
+          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Check for existing GitHub Release
+        id: release_check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "${{ steps.version.outputs.tag }}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Release ${{ steps.version.outputs.tag }} already exists; skipping duplicate release creation."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create versioned GitHub Release
+        if: steps.release_check.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SHA_VALUE=$(awk '{print $1}' "${{ steps.package.outputs.sha_path }}")
+          gh release create "${{ steps.version.outputs.tag }}" \
+            "${{ steps.package.outputs.apk_path }}" \
+            "${{ steps.package.outputs.sha_path }}" \
+            --title "Day Pick ${{ steps.version.outputs.tag }}" \
+            --notes "Day Pick ${{ steps.version.outputs.tag }} (Android 16+, minSdk 36)
+
+          Designed & Developed by Shahariar Shakib (https://github.com/beingshahariar)
+
+          **APK:** \`${{ steps.package.outputs.apk_name }}\`
+          **SHA-256:** \`${SHA_VALUE}\`"

@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">Day Pick</string>
+    <style name="Theme.DayPick" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+    <style name="Theme.DayPick.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#112F36</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.DayPick</item>
+    </style>
+    <style name="Theme.DayPick.Popup" parent="Theme.DayPick">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>
