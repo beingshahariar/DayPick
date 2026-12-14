@@ -1,0 +1,8 @@
+
+com.daypick.app.CalendarFixtureTest:..
+com.daypick.app.DeviceFlowsTest:....
+com.daypick.app.StorageTest:..
+
+Time: 26.915
+
+OK (8 tests)

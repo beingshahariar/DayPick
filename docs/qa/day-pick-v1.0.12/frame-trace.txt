@@ -1,0 +1,27 @@
+Downloading https://commondatastorage.googleapis.com/perfetto-luci-artifacts/v59.1/windows-amd64/trace_processor_shell.exe
+audit-settings-activity.perfetto-trace
+{'name': 'Transition-OPEN-SyncReady#209', 'ms': 2909.7}
+{'name': 'PerfSession-d0-Transition', 'ms': 2880.8}
+{'name': 'android.os.Handler: com.android.wm.shell.transition.Transitions$ShellTransitionImpl$$ExternalSyntheticLambda0', 'ms': 50.4}
+{'name': 'android.os.Handler: com.android.wm.shell.transition.Transitions$TransitionPlayerImpl$$ExternalSyntheticLambda0', 'ms': 35.0}
+{'name': 'playTransition: OPEN', 'ms': 21.9}
+{'name': 'TaskStackTransitionObserver#onTransitionReady: OPEN', 'ms': 2.3}
+{'name': 'unbindServiceLocked: com.daypick.app/.TransitionAuditTile from com.android.systemui', 'ms': 1.5}
+{'name': 'serviceUnbind: BindServiceData{token=android.os.BinderProxy@c358e41 intent=Intent { act=android.service.quicksettings.action.QS_TILE xflg=0x4 cmp=com.daypick.app/.TransitionAuditTile (has extras) } bindSeq=-1}', 'ms': 0.2}
+{'name': 'RecentsTransitionHandler#onTransitionReady: OPEN', 'ms': 0.0}
+{'name': 'BackAnimationController$BackTransitionObserver#onTransitionReady: OPEN', 'ms': 0.0}
+{'name': 'HomeTransitionObserver#onTransitionReady: OPEN', 'ms': 0.0}
+{'name': 'BubblesTransitionObserver#onTransitionReady: OPEN', 'ms': 0.0}
+audit-settings-control.perfetto-trace
+{'name': 'PerfSession-d0-Transition', 'ms': 894.7}
+{'name': 'Transition-OPEN-SyncReady#213', 'ms': 286.9}
+{'name': 'android.os.Handler: com.android.wm.shell.transition.RemoteTransitionHandler$1$$ExternalSyntheticLambda0', 'ms': 67.1}
+{'name': 'android.os.Handler: com.android.wm.shell.transition.Transitions$TransitionPlayerImpl$$ExternalSyntheticLambda0', 'ms': 28.0}
+{'name': 'playTransition: OPEN', 'ms': 22.9}
+{'name': 'serviceBind: BindServiceData{token=android.os.BinderProxy@4bd768c intent=Intent { act=android.service.quicksettings.action.QS_TILE xflg=0x4 cmp=com.daypick.app/.TransitionAuditTile (has extras) } bindSeq=377}', 'ms': 14.9}
+{'name': 'android.os.Handler: com.android.wm.shell.transition.Transitions$ShellTransitionImpl$$ExternalSyntheticLambda0', 'ms': 9.1}
+{'name': 'bindService:{com.daypick.app/com.daypick.app.TransitionAuditTile}', 'ms': 5.6}
+{'name': 'BubblesTransitionObserver#onTransitionReady: OPEN', 'ms': 3.6}
+{'name': 'bringUpServiceLocked: com.daypick.app/.TransitionAuditTile', 'ms': 2.2}
+{'name': 'realStartServiceLocked: com.daypick.app/.TransitionAuditTile', 'ms': 1.1}
+{'name': 'serviceCreate: CreateServiceData{token=android.os.BinderProxy@4bd768c className=com.daypick.app.TransitionAuditTile packageName=com.daypick.app intent=null}', 'ms': 0.8}

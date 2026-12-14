@@ -1,0 +1,23 @@
+
+com.daypick.app.ReleaseAuditDeviceTest:.
+
+Time: 0.482
+
+OK (1 test)
+
+
+
+Screen off cleared the visible overlay; both claimed alarms have no notification fallback: True
+New restricted-screen alarm delivered through native notification while display was off
+sync_edit_delete FAILED RuntimeError('Timed out waiting for Android UI or delivery')
+
+com.daypick.app.ReleaseAuditDeviceTest:.
+
+Time: 0.562
+
+OK (1 test)
+
+
+
+Reboot completed; app PID before wait: (not started yet)
+Persisted provider alarm was recovered after reboot and delivered without opening Day Pick

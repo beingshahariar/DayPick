@@ -1,0 +1,7 @@
+Android Lint summary for commit 1c2d311
+lintDebug completed with no errors.
+
+UseKtx | app/src/main/java/com/daypick/app/Agenda.kt:157
+UseKtx | app/src/main/java/com/daypick/app/PopupActivity.kt:37
+UseKtx | app/src/main/java/com/daypick/app/ReminderOverlay.kt:143
+UseKtx | app/src/main/java/com/daypick/app/ReminderOverlay.kt:143

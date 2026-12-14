@@ -1,0 +1,94 @@
+Group,Case,Status,Evidence
+Shipped unit tests,calendarNamedTaskRetainsItsEndTimeAndOverlapRole,PASS,com.daypick.app.AuditRegressionTest
+Shipped unit tests,staleTestAlarmIsDiscardedAndRepeatedSnoozeKeepsAnIdentity,PASS,com.daypick.app.AuditRegressionTest
+Shipped unit tests,interactionBackgroundPinAndReopeningResetTheCountdown,PASS,com.daypick.app.AuditRegressionTest
+Shipped unit tests,nextEventUsesSortedExpandedOccurrencesAndCalendarFilters,PASS,com.daypick.app.AuditRegressionTest
+Shipped unit tests,pastDueRegistrationIsRetainedOnlyWhenPreviouslyRequested,PASS,com.daypick.app.AuditRegressionTest
+Shipped unit tests,transientCalendarFailureKeepsLocalUiAndCannotBeMistakenForDeletion,PASS,com.daypick.app.AuditRegressionTest
+Shipped unit tests,leapDayAndYearNavigationUseRealCalendarBoundaries,PASS,com.daypick.app.AuditRegressionTest
+Shipped unit tests,editedDeletedAndDisabledOccurrencesCancelObsoleteRecords,PASS,com.daypick.app.AuditRegressionTest
+Shipped unit tests,calendarSourceUsesTheAccountWithANameFallbackAndSkipsLocalTasks,PASS,com.daypick.app.AuditRegressionTest
+Shipped unit tests,motionProfilesAndNewDefaultsWorkAsExpected,PASS,com.daypick.app.AuditRegressionTest
+Shipped unit tests,allDayProviderDatesAndExceptionReminderOverridesKeepTheirMeaning,PASS,com.daypick.app.AuditRegressionTest
+Shipped unit tests,everyAutomaticDurationStartsAfterEntranceAndManualNeverDismisses,PASS,com.daypick.app.AuditRegressionTest
+Shipped unit tests,aDeferredOneShotKeepsItsPersistentRecord,PASS,com.daypick.app.AuditRegressionTest
+Shipped unit tests,reminderCountdownLabelsAreAccurate,PASS,com.daypick.app.AuditRegressionTest
+Shipped unit tests,deliveredOffsetsDoNotOccupyThePendingBudget,PASS,com.daypick.app.AuditRegressionTest
+Shipped unit tests,exactAccessChangeRequiresRegistrationButEqualRequestsDoNot,PASS,com.daypick.app.AuditRegressionTest
+Shipped unit tests,simultaneousEventsKeepSeparateAlarmIdentities,PASS,com.daypick.app.AuditRegressionTest
+Shipped unit tests,automaticFiveMinuteAdvanceReminderAddsDeduplicatesAndSkipsAllDay,PASS,com.daypick.app.AuditRegressionTest
+Shipped unit tests,customPalettesGenerateAccessibleDistinctRoles,PASS,com.daypick.app.ScheduleTest
+Shipped unit tests,datesCrossYearAndAccountForDaylightSaving,PASS,com.daypick.app.ScheduleTest
+Shipped unit tests,sundayOvernightRoutineBelongsToBothDays,PASS,com.daypick.app.ScheduleTest
+Shipped unit tests,softDarkTonalSurfacesLiftNearBlackWhilePreservingAmoledAndHierarchy,PASS,com.daypick.app.ScheduleTest
+Shipped unit tests,optionsKeepDefaultPermissionAndTimerBehavior,PASS,com.daypick.app.ScheduleTest
+Shipped unit tests,allDayBoundaryIsExclusive,PASS,com.daypick.app.ScheduleTest
+Shipped unit tests,scheduleGapsUseEndOfOverlappingBlock,PASS,com.daypick.app.ScheduleTest
+Shipped unit tests,reminderIdentityIncludesOccurrenceAndOffset,PASS,com.daypick.app.ScheduleTest
+Shipped Android tests,Provider instances and source filtering,PASS,baseline-device.txt
+Shipped Android tests,Multiple source accounts and name fallback,PASS,baseline-device.txt
+Shipped Android tests,Calendar settings entry point,PASS,baseline-device.txt
+Shipped Android tests,Leap day and saved date,PASS,baseline-device.txt
+Shipped Android tests,Local task creation completion deletion,PASS,baseline-device.txt
+Shipped Android tests,Pinned reminder card and unpinned swipe,PASS,baseline-device.txt
+Shipped Android tests,Preferences reopening,PASS,baseline-device.txt
+Shipped Android tests,Room reopening and one-time alarm claim,PASS,baseline-device.txt
+Supplemental device tests,51 rendered height percentages,PASS,supplemental-device.txt
+Supplemental device tests,All six timers and Manual on the device frame clock,PASS,device-idle-real-clock.txt
+Supplemental device tests,Normal task export-import round trip,PASS,supplemental-device.txt
+Supplemental device tests,Reminder and snooze previews create no alarms,PASS,supplemental-device.txt
+Supplemental device tests,Immediate and AlarmManager test notification plus expiry,PASS,supplemental-retest.txt
+Supplemental device tests,Local offsets survive disabling Calendar offsets,FAIL,supplemental-device.txt
+Supplemental device tests,All-day daily task backup restores,FAIL,supplemental-device.txt
+Supplemental device tests,Monthly task backup restores,FAIL,supplemental-device.txt
+Supplemental device tests,Unfinished draft survives recreation,FAIL,supplemental-device.txt
+Supplemental device tests,Invalid 24-hour keyboard input blocks confirmation,FAIL,supplemental-device.txt
+Supplemental device tests,Compact popup agenda visible at 2.0 system and 130% app text,FAIL,large-font.txt
+AlarmManager fixture,Background provider offset 0,PASS,alarm-matrix.txt
+AlarmManager fixture,Background provider offset 5,PASS,alarm-matrix.txt
+AlarmManager fixture,Background provider offset 10,PASS,alarm-matrix.txt
+AlarmManager fixture,Background provider offset 15,PASS,alarm-matrix.txt
+AlarmManager fixture,Background provider offset 30,PASS,alarm-matrix.txt
+AlarmManager fixture,Background provider offset 60,PASS,alarm-matrix.txt
+AlarmManager fixture,Background provider offset 1440,PASS,alarm-matrix.txt
+AlarmManager fixture,Background provider offset 17,PASS,alarm-matrix.txt
+AlarmManager fixture,Background provider offset automatic 5,PASS,alarm-matrix.txt
+AlarmManager fixture,"Snooze 5 minutes, including forward RTC delivery",PASS,alarm-matrix.txt
+AlarmManager fixture,"Snooze 10 minutes, including forward RTC delivery",PASS,alarm-matrix.txt
+AlarmManager fixture,"Snooze 15 minutes, including forward RTC delivery",PASS,alarm-matrix.txt
+AlarmManager fixture,"Snooze 30 minutes, including forward RTC delivery",PASS,alarm-matrix.txt
+Directed checks,Clean build and Lint,PASS,build.txt
+Directed checks,Published package checksum and signing compatibility,PASS,Release artifact and local signer comparison
+Directed checks,Manual shade swipe reference,PASS,audit-settings-manual.mp4
+Directed checks,Production opens from Home,PASS,audit-home-activity.mp4
+Directed checks,Production opens from Settings,PASS,audit-settings-activity.mp4
+Directed checks,Production collapse matches swipe baseline,FAIL,systemui-launch.txt
+Directed checks,Flag-only activity control avoids rectangular expansion,FAIL,audit-settings-control.mp4
+Directed checks,Dialog control meets visual and timing criteria,FAIL,audit-settings-dialog.mp4
+Directed checks,Rapid consecutive taps open at most one popup,PASS,device-tail-audit.txt
+Directed checks,No upcoming events tile state,PASS,device-tail-audit.txt
+Directed checks,Calendar permission denied leaves dashboard and popup usable,PASS,permission-audit.txt
+Directed checks,Provider edit and deletion update Android alarm plan,PASS,provider-edit-retest.txt
+Directed checks,Queued reminder survives screen turning off,FAIL,background-audit.txt
+Directed checks,Fresh reminder falls back to native notification while display is off,PASS,background-audit.txt
+Directed checks,Reboot restores and delivers a persisted provider alarm,PASS,background-audit.txt
+Directed checks,Provider alarm record persists without exact access,PASS,permission-audit.txt
+Directed checks,Inexact native delivery with display awake,PASS,permission-audit.txt
+Coverage gap,Physical Pixel shade animation and gesture feel,BLOCKED,No matching physical or emulator image connected
+Coverage gap,Android 17 runtime,BLOCKED,No matching physical or emulator image connected
+Coverage gap,Every popup touch origin and accidental or multi-pointer gesture,NOT TESTED,Open; supporting source/partial coverage in report
+Coverage gap,Rapid teardown and settle interruption stress,NOT TESTED,Open; supporting source/partial coverage in report
+Coverage gap,Popup height after reboot,NOT TESTED,Open; supporting source/partial coverage in report
+Coverage gap,Exact rendered entrance/exit duration,NOT TESTED,Open; supporting source/partial coverage in report
+Coverage gap,Cold start benchmark,NOT TESTED,Open; supporting source/partial coverage in report
+Coverage gap,Real Google/Exchange accounts and missing-location rendering,NOT TESTED,Open; supporting source/partial coverage in report
+Coverage gap,Secure keyguard privacy and notification denial,NOT TESTED,Open; supporting source/partial coverage in report
+Coverage gap,"Doze, vendor restrictions and battery drain",NOT TESTED,Open; supporting source/partial coverage in report
+Coverage gap,Alarm queue process-death and capacity stress,NOT TESTED,Open; supporting source/partial coverage in report
+Coverage gap,Full editor recurrence and reminder option UI,NOT TESTED,Open; supporting source/partial coverage in report
+Coverage gap,All time formats and end-time validation,NOT TESTED,Open; supporting source/partial coverage in report
+Coverage gap,"Every theme, contrast, keyboard and inset combination",NOT TESTED,Open; supporting source/partial coverage in report
+Coverage gap,All actual test reminder preset UI delays,NOT TESTED,Open; supporting source/partial coverage in report
+Coverage gap,Long uninterrupted snooze wall-clock accuracy,NOT TESTED,Open; supporting source/partial coverage in report
+Coverage gap,"Long-run heap, CPU, ANR and database load",NOT TESTED,Open; supporting source/partial coverage in report
+Coverage gap,Signed legacy-upgrade install on a clean second device,NOT TESTED,Open; supporting source/partial coverage in report

@@ -1,0 +1,6 @@
+12-14 07:56:29.719  3142  3156 I System.out: Audit host clocks duration 3s elapsed 6429ms
+12-14 07:56:34.957  3142  3156 I System.out: Audit host clocks duration 4s elapsed 5200ms
+12-14 07:56:41.400  3142  3156 I System.out: Audit host clocks duration 5s elapsed 6404ms
+12-14 07:56:52.728  3142  3156 I System.out: Audit host clocks duration 10s elapsed 11310ms
+12-14 07:57:08.861  3142  3156 I System.out: Audit host clocks duration 15s elapsed 16116ms
+12-14 07:57:40.132  3142  3156 I System.out: Audit host clocks duration 30s elapsed 31244ms

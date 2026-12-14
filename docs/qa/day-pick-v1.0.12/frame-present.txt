@@ -1,0 +1,26 @@
+audit-settings-activity.perfetto-trace
+{'present_type': 'Late Present', 'jank_type': 'SurfaceFlinger CPU Deadline Missed', 'frames': 100}
+{'present_type': 'Late Present', 'jank_type': 'SurfaceFlinger CPU Deadline Missed, App Deadline Missed, Buffer Stuffing', 'frames': 77}
+{'present_type': 'Late Present', 'jank_type': 'SurfaceFlinger CPU Deadline Missed, Buffer Stuffing', 'frames': 19}
+{'present_type': 'Early Present', 'jank_type': 'Prediction Error', 'frames': 8}
+{'present_type': 'Late Present', 'jank_type': 'SurfaceFlinger GPU Deadline Missed', 'frames': 5}
+{'present_type': 'Late Present', 'jank_type': 'Prediction Error, App Deadline Missed, Buffer Stuffing', 'frames': 4}
+{'present_type': 'Late Present', 'jank_type': 'Prediction Error, Buffer Stuffing', 'frames': 3}
+{'present_type': 'Late Present', 'jank_type': 'SurfaceFlinger GPU Deadline Missed, App Deadline Missed, Buffer Stuffing', 'frames': 3}
+{'present_type': 'On-time Present', 'jank_type': 'None', 'frames': 3}
+{'present_type': 'Late Present', 'jank_type': 'SurfaceFlinger GPU Deadline Missed, App Deadline Missed', 'frames': 2}
+{'present_type': 'Unspecified Present', 'jank_type': 'App Deadline Missed', 'frames': 2}
+{'present_type': 'Late Present', 'jank_type': 'App Deadline Missed, Buffer Stuffing', 'frames': 1}
+audit-settings-control.perfetto-trace
+{'present_type': 'Late Present', 'jank_type': 'SurfaceFlinger CPU Deadline Missed', 'frames': 84}
+{'present_type': 'Late Present', 'jank_type': 'SurfaceFlinger CPU Deadline Missed, App Deadline Missed, Buffer Stuffing', 'frames': 60}
+{'present_type': 'Late Present', 'jank_type': 'SurfaceFlinger CPU Deadline Missed, Buffer Stuffing', 'frames': 22}
+{'present_type': 'Late Present', 'jank_type': 'SurfaceFlinger GPU Deadline Missed, App Deadline Missed, Buffer Stuffing', 'frames': 10}
+{'present_type': 'On-time Present', 'jank_type': 'None', 'frames': 9}
+{'present_type': 'Early Present', 'jank_type': 'Prediction Error', 'frames': 8}
+{'present_type': 'Late Present', 'jank_type': 'Prediction Error, Buffer Stuffing', 'frames': 8}
+{'present_type': 'Late Present', 'jank_type': 'SurfaceFlinger GPU Deadline Missed', 'frames': 7}
+{'present_type': 'Late Present', 'jank_type': 'SurfaceFlinger CPU Deadline Missed, App Deadline Missed', 'frames': 6}
+{'present_type': 'Late Present', 'jank_type': 'App Deadline Missed, Buffer Stuffing', 'frames': 3}
+{'present_type': 'Late Present', 'jank_type': 'SurfaceFlinger GPU Deadline Missed, App Deadline Missed', 'frames': 3}
+{'present_type': 'Late Present', 'jank_type': 'Buffer Stuffing', 'frames': 2}

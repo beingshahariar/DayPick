@@ -1,0 +1,3 @@
+Initial pending rows [('calendar:33:1797216853555:30:1797215053555', 30), ('calendar:33:1797216853555:5:1797216553555', 5), ('calendar:33:1797216853555:0:1797216853555', 0)]
+
+Provider edit replaced old alarms, changed offsets, and delete removed both pending alarms

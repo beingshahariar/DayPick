@@ -1,0 +1,23 @@
+
+com.daypick.app.ReleaseAuditDeviceTest:
+Error in compactPopupMakesItsAgendaReachableAtLargeFont(com.daypick.app.ReleaseAuditDeviceTest):
+java.lang.AssertionError: Assert failed: The component is not displayed!
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:34)
+	at com.daypick.app.ReleaseAuditDeviceTest.compactPopupMakesItsAgendaReachableAtLargeFont$lambda$21(ReleaseAuditDeviceTest.kt:246)
+	at com.daypick.app.ReleaseAuditDeviceTest$$ExternalSyntheticLambda0.invoke(D8$$SyntheticClass:0)
+	at com.daypick.app.ReleaseAuditDeviceTest.withOptions(ReleaseAuditDeviceTest.kt:260)
+	at com.daypick.app.ReleaseAuditDeviceTest.compactPopupMakesItsAgendaReachableAtLargeFont(ReleaseAuditDeviceTest.kt:243)
+
+
+Time: 5.968
+There was 1 failure:
+1) compactPopupMakesItsAgendaReachableAtLargeFont(com.daypick.app.ReleaseAuditDeviceTest)
+java.lang.AssertionError: Assert failed: The component is not displayed!
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:34)
+	at com.daypick.app.ReleaseAuditDeviceTest.compactPopupMakesItsAgendaReachableAtLargeFont$lambda$21(ReleaseAuditDeviceTest.kt:246)
+	at com.daypick.app.ReleaseAuditDeviceTest$$ExternalSyntheticLambda0.invoke(D8$$SyntheticClass:0)
+	at com.daypick.app.ReleaseAuditDeviceTest.withOptions(ReleaseAuditDeviceTest.kt:260)
+	at com.daypick.app.ReleaseAuditDeviceTest.compactPopupMakesItsAgendaReachableAtLargeFont(ReleaseAuditDeviceTest.kt:243)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1

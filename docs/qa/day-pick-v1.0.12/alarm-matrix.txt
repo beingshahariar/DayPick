@@ -1,0 +1,47 @@
+
+com.daypick.app.ReleaseAuditDeviceTest:.
+
+Time: 0.453
+
+OK (1 test)
+
+
+
+Provider registration 0: calendar:19:1797212907143:0:1797212907143, event
+Provider registration 5: calendar:20:1797213207143:5:1797212907143, event
+Provider registration 10: calendar:21:1797213507143:10:1797212907143, event
+Provider registration 15: calendar:22:1797213807143:15:1797212907143, event
+Provider registration 30: calendar:23:1797214707143:30:1797212907143, event
+Provider registration 60: calendar:24:1797216507143:60:1797212907143, event
+Provider registration 1440: calendar:25:1797299307143:1440:1797212907143, event
+Provider registration 17: calendar:26:1797213927143:17:1797212907143, event
+Provider registration auto: calendar:27:1797213207143:5:1797212907143, advance5
+Provider delivery 0: PASS
+Provider delivery 5: PASS
+Provider delivery 10: PASS
+Provider delivery 15: PASS
+Provider delivery 30: PASS
+Provider delivery 60: PASS
+Provider delivery 1440: PASS
+Provider delivery 17: PASS
+Provider delivery auto: PASS
+android.title=String (Day Pick Audit Offset 0)
+android.title=String (Day Pick Audit Offset 10)
+android.title=String (Day Pick Audit Automatic)
+android.title=String (Day Pick Audit Offset 30)
+android.title=String (Day Pick Audit Offset 5)
+android.title=String (Day Pick Audit Offset 15)
+android.title=String (Day Pick Audit Offset 17)
+android.title=String (Day Pick Audit Offset 1440)
+android.title=String (Day Pick Audit Offset 60)
+
+com.daypick.app.ReleaseAuditDeviceTest:.
+
+Time: 1.992
+
+OK (1 test)
+
+
+
+Test clock command:
+All four actual snoozes re-delivered after a forward emulator RTC jump.

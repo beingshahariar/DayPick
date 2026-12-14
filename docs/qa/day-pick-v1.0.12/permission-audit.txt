@@ -1,0 +1,7 @@
+Dashboard opened after calendar permission revocation
+
+Production tile labelled Connect calendar and opened the popup with calendar permission denied
+
+Provider record persisted with exact access denied
+
+Inexact native delivery occurred on the awake emulator

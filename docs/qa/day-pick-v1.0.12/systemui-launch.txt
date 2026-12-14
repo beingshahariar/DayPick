@@ -1,0 +1,29 @@
+12-14 07:45:16.239 I/DayPickAuditMarker(13343): audit-settings-manual-begin
+12-14 07:45:23.378 I/DayPickAuditMarker(13462): audit-settings-manual-end
+12-14 07:45:33.192 I/DayPickAuditMarker(13585): audit-settings-activity-begin
+12-14 07:45:33.881 I/ActivityTransitionAnimator( 1076): launchResult=0 willAnimate=true hideKeyguardWithAnimation=false
+12-14 07:45:33.882 D/ActivityTransitionAnimator( 1076): Calling controller.onIntentStarted(willAnimate=true) [controller=com.android.systemui.statusbar.phone.StatusBarTransitionAnimatorController@40e1c77]
+12-14 07:45:34.946 W/ActivityTransitionAnimator( 1076): Remote animation timed out
+12-14 07:45:34.949 D/ActivityTransitionAnimator( 1076): Calling controller.onTransitionAnimationCancelled() [animation timed out]
+12-14 07:45:38.885 E/ActivityTransitionAnimator( 1076): The remote animation was neither cancelled or started within 5000
+12-14 07:45:39.981 I/DayPickAuditMarker(13848): audit-settings-activity-end
+12-14 07:45:56.738 I/DayPickAuditMarker(13970): audit-settings-control-begin
+12-14 07:46:00.616 I/ActivityTransitionAnimator( 1076): launchResult=0 willAnimate=true hideKeyguardWithAnimation=false
+12-14 07:46:00.617 D/ActivityTransitionAnimator( 1076): Calling controller.onIntentStarted(willAnimate=true) [controller=com.android.systemui.statusbar.phone.StatusBarTransitionAnimatorController@65986ef]
+12-14 07:46:00.925 D/ActivityTransitionAnimator( 1076): Calling controller.onTransitionAnimationStart(isExpandingFullyAbove=true) [controller=com.android.systemui.statusbar.phone.StatusBarTransitionAnimatorController@65986ef]
+12-14 07:46:01.457 D/ActivityTransitionAnimator( 1076): Calling controller.onTransitionAnimationEnd(isExpandingFullyAbove=true) [controller=com.android.systemui.statusbar.phone.StatusBarTransitionAnimatorController@65986ef]
+12-14 07:46:03.940 I/DayPickAuditMarker(14199): audit-settings-control-end
+12-14 07:46:16.641 I/DayPickAuditMarker(14330): audit-settings-dialog-begin
+12-14 07:46:23.226 I/DayPickAuditMarker(14538): audit-settings-dialog-end
+12-14 07:46:36.649 I/DayPickAuditMarker(14633): audit-home-activity-begin
+12-14 07:46:37.657 I/ActivityTransitionAnimator( 1076): launchResult=0 willAnimate=true hideKeyguardWithAnimation=false
+12-14 07:46:37.667 D/ActivityTransitionAnimator( 1076): Calling controller.onIntentStarted(willAnimate=true) [controller=com.android.systemui.statusbar.phone.StatusBarTransitionAnimatorController@acf5168]
+12-14 07:46:38.282 D/ActivityTransitionAnimator( 1076): Calling controller.onTransitionAnimationStart(isExpandingFullyAbove=true) [controller=com.android.systemui.statusbar.phone.StatusBarTransitionAnimatorController@acf5168]
+12-14 07:46:38.795 D/ActivityTransitionAnimator( 1076): Calling controller.onTransitionAnimationEnd(isExpandingFullyAbove=true) [controller=com.android.systemui.statusbar.phone.StatusBarTransitionAnimatorController@acf5168]
+12-14 07:46:43.271 I/DayPickAuditMarker(14821): audit-home-activity-end
+12-14 07:46:55.762 I/DayPickAuditMarker(14921): audit-home-control-begin
+12-14 07:46:56.279 I/ActivityTransitionAnimator( 1076): launchResult=0 willAnimate=true hideKeyguardWithAnimation=false
+12-14 07:46:56.279 D/ActivityTransitionAnimator( 1076): Calling controller.onIntentStarted(willAnimate=true) [controller=com.android.systemui.statusbar.phone.StatusBarTransitionAnimatorController@1406fcf]
+12-14 07:46:56.757 D/ActivityTransitionAnimator( 1076): Calling controller.onTransitionAnimationStart(isExpandingFullyAbove=true) [controller=com.android.systemui.statusbar.phone.StatusBarTransitionAnimatorController@1406fcf]
+12-14 07:46:57.351 D/ActivityTransitionAnimator( 1076): Calling controller.onTransitionAnimationEnd(isExpandingFullyAbove=true) [controller=com.android.systemui.statusbar.phone.StatusBarTransitionAnimatorController@1406fcf]
+12-14 07:47:02.790 I/DayPickAuditMarker(15110): audit-home-control-end
