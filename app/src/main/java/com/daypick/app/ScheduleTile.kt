@@ -132,17 +132,32 @@ class ScheduleTile : TileService() {
         val storeOwner = object : ViewModelStoreOwner {
             override val viewModelStore: ViewModelStore = viewModelStore
         }
-        val dialog = ComponentDialog(this, android.R.style.Theme_Translucent_NoTitleBar)
+        val dialog = ComponentDialog(this, R.style.Theme_DayPick_Popup)
         val window = dialog.window
         window?.apply {
+            setWindowAnimations(0)
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND or WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            decorView.setBackgroundColor(Color.TRANSPARENT)
+            clearFlags(
+                WindowManager.LayoutParams.FLAG_DIM_BEHIND or
+                    WindowManager.LayoutParams.FLAG_BLUR_BEHIND or
+                    WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS or
+                    WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION
+            )
+            addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+            statusBarColor = Color.TRANSPARENT
+            navigationBarColor = Color.TRANSPARENT
+            isStatusBarContrastEnforced = false
+            isNavigationBarContrastEnforced = false
             setBackgroundBlurRadius(0)
             attributes = attributes.apply {
                 width = WindowManager.LayoutParams.MATCH_PARENT
                 height = WindowManager.LayoutParams.MATCH_PARENT
                 blurBehindRadius = 0
                 dimAmount = 0f
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                fitInsetsTypes = 0
+                fitInsetsSides = 0
             }
             WindowCompat.setDecorFitsSystemWindows(this, false)
             decorView.setViewTreeLifecycleOwner(dialog)
