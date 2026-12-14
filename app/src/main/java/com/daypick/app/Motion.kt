@@ -8,6 +8,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
@@ -72,6 +73,8 @@ enum class PopupPhase {
 @Stable
 class PopupMotionController {
     val offsetFraction = Animatable(1f)
+    var dragOffsetPx by mutableFloatStateOf(0f)
+        private set
     var phase by mutableStateOf(PopupPhase.Hidden)
         private set
     var isDragging by mutableStateOf(false)
@@ -81,6 +84,7 @@ class PopupMotionController {
 
     suspend fun enter(durationMs: Int) = mutex.withLock {
         if (phase == PopupPhase.Exiting) return@withLock
+        dragOffsetPx = 0f
         phase = PopupPhase.Entering
         try {
             if (durationMs <= 0) {
@@ -98,18 +102,25 @@ class PopupMotionController {
     }
 
     fun startDrag() {
-        if (phase == PopupPhase.Visible) isDragging = true
+        if (phase == PopupPhase.Visible) {
+            isDragging = true
+        }
     }
 
-    suspend fun dragBy(deltaPx: Float, sheetHeightPx: Float) {
-        if (phase != PopupPhase.Visible || sheetHeightPx <= 1f) return
-        val next = (offsetFraction.value + deltaPx / sheetHeightPx).coerceIn(0f, 1f)
-        offsetFraction.snapTo(next)
+    fun updateDrag(deltaPx: Float, maxPx: Float) {
+        if (phase != PopupPhase.Visible) return
+        dragOffsetPx = (dragOffsetPx + deltaPx).coerceIn(0f, maxPx)
     }
 
-    suspend fun returnToRest(durationMs: Int) = mutex.withLock {
+    suspend fun returnFromDrag(sheetHeightPx: Float, durationMs: Int) = mutex.withLock {
         isDragging = false
-        if (phase != PopupPhase.Visible) return@withLock
+        if (phase != PopupPhase.Visible) {
+            dragOffsetPx = 0f
+            return@withLock
+        }
+        val currentFraction = if (sheetHeightPx > 1f) (dragOffsetPx / sheetHeightPx).coerceIn(0f, 1f) else 0f
+        offsetFraction.snapTo(currentFraction)
+        dragOffsetPx = 0f
         if (durationMs <= 0) {
             offsetFraction.snapTo(0f)
         } else {
@@ -123,9 +134,38 @@ class PopupMotionController {
     suspend fun exit(durationMs: Int, onHidden: () -> Unit) = mutex.withLock {
         isDragging = false
         if (phase == PopupPhase.Hidden) {
+            dragOffsetPx = 0f
             onHidden()
             return@withLock
         }
+        phase = PopupPhase.Exiting
+        dragOffsetPx = 0f
+        try {
+            if (durationMs <= 0) {
+                offsetFraction.snapTo(1f)
+            } else {
+                offsetFraction.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = durationMs, easing = Motion.ExitEasing)
+                )
+            }
+            phase = PopupPhase.Hidden
+            onHidden()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        }
+    }
+
+    suspend fun exitFromDrag(sheetHeightPx: Float, durationMs: Int, onHidden: () -> Unit) = mutex.withLock {
+        isDragging = false
+        if (phase == PopupPhase.Hidden) {
+            dragOffsetPx = 0f
+            onHidden()
+            return@withLock
+        }
+        val startFraction = if (sheetHeightPx > 1f) (dragOffsetPx / sheetHeightPx).coerceIn(0f, 1f) else 0f
+        offsetFraction.snapTo(startFraction)
+        dragOffsetPx = 0f
         phase = PopupPhase.Exiting
         try {
             if (durationMs <= 0) {

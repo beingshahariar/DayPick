@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -180,6 +181,8 @@ fun CalendarPopup(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val sheetHeight = (maxHeight * heightFraction).coerceAtLeast(240.dp)
         val sheetHeightPx = with(density) { sheetHeight.toPx() }.coerceAtLeast(1f)
+        val dismissDistancePx = with(density) { 48.dp.toPx() }
+        val dismissVelocityPx = with(density) { 480.dp.toPx() }
         val enterFraction = motion.offsetFraction.value
         val touchSlop = LocalViewConfiguration.current.touchSlop
         var sheetRootY by remember { mutableFloatStateOf(0f) }
@@ -218,20 +221,24 @@ fun CalendarPopup(
                     sheetRootY = coords.positionInRoot().y
                 }
                 .graphicsLayer {
-                    val baseOffset = sheetHeightPx * enterFraction
+                    val baseOffset = sheetHeightPx * enterFraction + motion.dragOffsetPx
                     val backSlide = (1f - enterFraction) * size.height * backProgress * 0.22f
                     translationY = baseOffset + backSlide
                 }
-                .pointerInput(sheetHeightPx, options) {
+                .pointerInput(sheetHeightPx, options, pinned) {
+                    val velocityTracker = VelocityTracker()
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val startPos = down.position
                         var lastPos = startPos
                         var lockedVertical = false
                         var lockedHorizontal = false
+                        velocityTracker.resetTracking()
+                        velocityTracker.addPosition(down.uptimeMillis, down.position)
                         touching = true
                         interaction++
 
+                        val swipeAllowed = !pinned && options.enabled("swipe")
                         val startedInList = listBoundsInRoot?.let { bounds ->
                             val rootY = startPos.y + sheetRootY
                             rootY >= bounds.top && rootY <= bounds.bottom
@@ -244,19 +251,31 @@ fun CalendarPopup(
                                 touching = false
                                 interaction++
                                 if (lockedVertical) {
-                                    val dismissThreshold = 0.20f
-                                    if (motion.offsetFraction.value >= dismissThreshold) {
+                                    val velocityY = velocityTracker.calculateVelocity().y
+                                    if (motion.dragOffsetPx >= dismissDistancePx || velocityY >= dismissVelocityPx) {
                                         reminderPayload?.onDismiss?.invoke()
-                                        onRequestClose()
+                                        scope.launch {
+                                            motion.exitFromDrag(
+                                                sheetHeightPx,
+                                                Motion.duration(Motion.POPUP_EXIT_MS, options, systemReduced)
+                                            ) {
+                                                // Host finish/removal is triggered by onRequestClose
+                                                onRequestClose()
+                                            }
+                                        }
                                     } else {
                                         scope.launch {
-                                            motion.returnToRest(Motion.duration(Motion.POPUP_SWIPE_RETURN_MS, options, systemReduced))
+                                            motion.returnFromDrag(
+                                                sheetHeightPx,
+                                                Motion.duration(Motion.POPUP_SWIPE_RETURN_MS, options, systemReduced)
+                                            )
                                         }
                                     }
                                 }
                                 break
                             }
 
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
                             val totalDx = change.position.x - startPos.x
                             val totalDy = change.position.y - startPos.y
                             val stepDy = change.position.y - lastPos.y
@@ -268,20 +287,21 @@ fun CalendarPopup(
                                 if (absX > touchSlop || absY > touchSlop) {
                                     if (absX > absY) {
                                         lockedHorizontal = true
-                                    } else if (totalDy > 0f && options.enabled("swipe")) {
+                                    } else if (totalDy > 0f && swipeAllowed) {
                                         val canScrollListUp = startedInList && list.canScrollBackward
                                         if (!canScrollListUp) {
                                             lockedVertical = true
                                             motion.startDrag()
+                                            change.consume()
+                                            motion.updateDrag(totalDy, sheetHeightPx)
                                         }
                                     } else if (totalDy < 0f && !startedInList) {
-                                        // Ignore upward drag outside scrollable list
                                         lockedHorizontal = true
                                     }
                                 }
                             } else if (lockedVertical) {
                                 change.consume()
-                                scope.launch { motion.dragBy(stepDy, sheetHeightPx) }
+                                motion.updateDrag(stepDy, sheetHeightPx)
                             }
                         }
                     }
