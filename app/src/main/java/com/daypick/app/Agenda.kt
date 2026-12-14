@@ -81,14 +81,16 @@ fun DateStrip(day: LocalDate, today: LocalDate, entries: List<Entry>, change: (L
             val selected = date == day
             val count = entries.count { it.on(date) }
             Surface(onClick = { change(date) }, shape = MaterialTheme.shapes.large,
-                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                border = if (date == today) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null) {
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
+                contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                border = if (date == today && !selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null) {
                 Column(Modifier.widthIn(min = 48.dp).padding(vertical = 7.dp, horizontal = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()), style = MaterialTheme.typography.labelSmall)
                     Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.titleMedium)
                     Text(if (count == 0) " " else if (count == 1) "1 item" else "$count items",
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
