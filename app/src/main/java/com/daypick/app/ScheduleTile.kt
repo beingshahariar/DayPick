@@ -1,6 +1,5 @@
 package com.daypick.app
 
-import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -102,14 +101,12 @@ class ScheduleTile : TileService() {
     override fun onClick() {
         super.onClick()
         val open = Runnable {
-            val anim = ActivityOptions.makeCustomAnimation(this, 0, 0).toBundle()
             startActivityAndCollapse(
                 PendingIntent.getActivity(
                     this,
                     0,
                     PopupActivity.intent(this, fromTile = true),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                    anim
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
                 )
             )
         }
