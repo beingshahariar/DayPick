@@ -31,6 +31,21 @@ class AuditRegressionTest {
         assertTrue(eligible(atStart, unconfigured, atStart.due, atStart = true))
     }
 
+    @Test fun eventStartPresentationKeepsAdvanceAndSnoozedLabels() {
+        val entry = event(offsets = listOf(10, 0))
+        val (advance, atStart) = records(entry)
+        assertEquals("event", reminderDisplayKind(advance, entry))
+        assertEquals("start", reminderDisplayKind(atStart, entry))
+        assertEquals("event", reminderDisplayKind(atStart, entry.copy(allDay = true)))
+        assertEquals("snooze", reminderDisplayKind(snoozedAlarm(advance, atStart.due), entry))
+        assertEquals("STARTING NOW", reminderStatusLabel("start", start, start, entry.end))
+        assertEquals("IN PROGRESS", reminderStatusLabel("start", start.plusSeconds(20), start, entry.end))
+        assertEquals("ENDED", reminderStatusLabel("start", entry.end, start, entry.end))
+        assertEquals("5-MIN REMINDER · 5 MIN LEFT",
+            reminderStatusLabel("advance5", start.minusSeconds(300), start, entry.end))
+        assertEquals("SNOOZED · IN PROGRESS", reminderStatusLabel("snooze", start, start, entry.end))
+    }
+
     @Test fun deliveredOffsetsDoNotOccupyThePendingBudget() {
         val entry = event()
         val alarms = records(entry)

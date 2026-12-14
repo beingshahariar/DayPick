@@ -287,10 +287,11 @@ class Reminders(private val app: DayPick) : ReminderScheduling {
             return@withLock
         }
         if (storage.claim(id) != 1) return@withLock
+        val displayKind = reminderDisplayKind(record, entry)
         val payload = ReminderPopupPayload(
             alarmId = id,
             entry = entry,
-            kind = record.kind,
+            kind = displayKind,
             onSnooze = { app.scope.launch { snooze(id) } },
             onDismiss = { onPopupDismissed(id, record.kind) }
         )
@@ -303,7 +304,7 @@ class Reminders(private val app: DayPick) : ReminderScheduling {
             true
         }
         if (!keepRecord || !canNotify) return@withLock
-        postNotification(id, entry, record.kind, shown, options)
+        postNotification(id, entry, displayKind, shown, options)
     }
 
     suspend fun postFallbackNotification(id: String, entry: Entry, kind: String) {
@@ -362,6 +363,9 @@ class Reminders(private val app: DayPick) : ReminderScheduling {
         runCatching { notificationManager.notify(id, 1, builder.build()) }
     }
 }
+
+internal fun reminderDisplayKind(record: AlarmRecord, entry: Entry): String =
+    if (record.kind == "event" && !entry.allDay && record.due == record.start) "start" else record.kind
 
 private fun dismissUri(id: String) = Uri.Builder().scheme("daypick").authority("dismiss").appendPath(id).build()
 

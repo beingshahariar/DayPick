@@ -243,6 +243,20 @@ fun reminderCountdownLabel(now: Instant, start: Instant, end: Instant): String {
     }
 }
 
+internal fun reminderStatusLabel(kind: String, now: Instant, start: Instant, end: Instant): String {
+    val countdown = reminderCountdownLabel(now, start, end)
+    if (kind == "start") {
+        return if (now >= start && now < end && now < start.plusSeconds(15)) "STARTING NOW" else countdown
+    }
+    val prefix = when (kind) {
+        "snooze" -> "SNOOZED"
+        "advance5" -> "5-MIN REMINDER"
+        "test" -> "TEST REMINDER"
+        else -> "REMINDER"
+    }
+    return "$prefix · $countdown"
+}
+
 data class DaySummary(val overlaps: Int, val gaps: List<Long>)
 fun summarize(items: List<Entry>): DaySummary {
     var conflicts = 0
