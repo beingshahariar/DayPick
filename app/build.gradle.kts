@@ -13,8 +13,8 @@ android {
         applicationId = "com.daypick.app"
         minSdk = 36
         targetSdk = 37
-        versionCode = 20
-        versionName = "1.0.18"
+        versionCode = 21
+        versionName = "1.0.19"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {

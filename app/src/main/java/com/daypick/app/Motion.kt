@@ -36,7 +36,7 @@ object Motion {
     const val NAV_BACK_MS = 350
     const val SETTINGS_OPEN_MS = 350
     const val POPUP_ENTER_MS = 550
-    const val QS_POST_COLLAPSE_DELAY_MS = 80L
+    const val QS_POST_COLLAPSE_DELAY_MS = 400L
     const val QS_POPUP_ENTER_MS = 650
     const val POPUP_EXIT_MS = 450
     const val POPUP_SWIPE_RETURN_MS = 400
