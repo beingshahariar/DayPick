@@ -76,7 +76,7 @@ private enum class SettingsPage(val label: String, val summary: String, val symb
     DIAGNOSTICS("Testing & Diagnostics", "Test reminders, native fallback and permissions", "⌁"),
     PRIVACY("Privacy", "On-device storage and permissions", "◇"),
     BACKUP("Backup", "Export and restore local tasks and routines", "⇄"),
-    ABOUT("About", "Day Pick 1.0.2 · Shahariar Shakib", "i")
+    ABOUT("About", "Day Pick 1.0.3 · Shahariar Shakib", "i")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -421,7 +421,7 @@ fun SettingsScreen(app: DayPick, initialCalendars: Boolean = false, set: (String
                 }
 
                 SettingsPage.ABOUT -> {
-                    Text("Day Pick 1.0.2", style = MaterialTheme.typography.titleLarge)
+                    Text("Day Pick 1.0.3", style = MaterialTheme.typography.titleLarge)
                     Text("A local schedule for Android 16 and newer.")
                     Text("Calendar events, local tasks, recurring routines and quick access from the Android notification shade.")
                     HorizontalDivider(Modifier.padding(vertical = 6.dp))

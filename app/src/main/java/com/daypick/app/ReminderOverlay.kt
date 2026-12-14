@@ -98,15 +98,18 @@ class ReminderOverlay(private val app: DayPick) {
                     val uiScope = rememberCoroutineScope()
 
                     val requestExit: () -> Unit = {
-                        uiScope.launch {
-                            val exitMs = Motion.duration(Motion.POPUP_EXIT_MS, ready, systemReduced)
-                            motion.exit(exitMs) {
-                                removeAndShowNext()
+                        if (motion.phase != PopupPhase.Exiting) {
+                            uiScope.launch {
+                                val exitMs = Motion.duration(Motion.POPUP_EXIT_MS, ready, systemReduced)
+                                motion.exit(exitMs) {
+                                    removeAndShowNext()
+                                }
                             }
                         }
                     }
 
                     androidx.compose.runtime.LaunchedEffect(payload.alarmId) {
+                        androidx.compose.runtime.withFrameNanos { }
                         val enterMs = Motion.duration(Motion.POPUP_ENTER_MS, ready, systemReduced)
                         motion.enter(enterMs)
                     }
@@ -118,7 +121,7 @@ class ReminderOverlay(private val app: DayPick) {
                             initialDate = payload.entry.start.date(),
                             focusEntryKey = payload.entry.key,
                             motion = motion,
-                            showScrim = true,
+                            showScrim = false,
                             onRequestClose = requestExit
                         )
                     }
@@ -132,14 +135,23 @@ class ReminderOverlay(private val app: DayPick) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_INSET_DECOR or
+                WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            dimAmount = 0f
+            blurBehindRadius = 0
+            windowAnimations = 0
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            fitInsetsTypes = 0
+            fitInsetsSides = 0
             setTitle("Day Pick reminder")
         }
 
-        windowContext.setTheme(android.R.style.Theme_Material_NoActionBar)
+        windowContext.setTheme(R.style.Theme_DayPick_Popup)
         composeView.foreground = ColorDrawable(Color.TRANSPARENT)
         manager.addView(composeView, params)
         lifecycleOwner.onResume()
