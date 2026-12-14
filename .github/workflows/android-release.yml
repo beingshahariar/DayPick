@@ -41,7 +41,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run unit tests and Android Lint
-        run: ./gradlew :app:testDebugUnitTest :app:lintDebug --no-daemon --console=plain
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug --no-daemon --console=plain --refresh-dependencies
 
       - name: Extract app version
         id: version
