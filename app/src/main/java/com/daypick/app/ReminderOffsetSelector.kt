@@ -37,7 +37,6 @@ fun formatReminderOffset(minutes: Int): String = when {
 @Composable
 fun ReminderOffsetSelector(
     offsets: List<Int>,
-    advance5Enabled: Boolean,
     onChange: (List<Int>) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -118,15 +117,6 @@ fun ReminderOffsetSelector(
                     fontWeight = FontWeight.Medium
                 )
             }
-        }
-
-        if (advance5Enabled && 5 !in offsets) {
-            Text(
-                "Automatic 5-minute advance reminder is also active for timed items.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 40.dp, bottom = 4.dp)
-            )
         }
     }
 

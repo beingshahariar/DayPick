@@ -1,7 +1,6 @@
 package com.daypick.app
 
 import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -10,14 +9,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -28,6 +32,7 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+import java.util.TimeZone
 
 @Composable
 fun PlansScreen(plans: List<Plan>, routines: Boolean, edit: (Plan) -> Unit, save: (Plan) -> Unit, remove: (Plan) -> Unit) {
@@ -82,7 +87,17 @@ fun PlansScreen(plans: List<Plan>, routines: Boolean, edit: (Plan) -> Unit, save
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+internal fun displayTimezoneName(ianaId: String, locale: Locale = Locale.getDefault()): String {
+    val tz = TimeZone.getTimeZone(ianaId)
+    val display = tz.getDisplayName(false, TimeZone.LONG, locale)
+    return if (display.isNullOrBlank() || display.startsWith("GMT")) ianaId else display
+}
+
+private enum class ActiveTimeField {
+    START, END, ALL_DAY_REMINDER
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlanEditor(routine: Boolean, existing: Plan?, initial: LocalDate, close: () -> Unit, save: (Plan) -> Unit) {
     val context = LocalContext.current
@@ -114,21 +129,17 @@ fun PlanEditor(routine: Boolean, existing: Plan?, initial: LocalDate, close: () 
     var days by remember { mutableIntStateOf(existing?.days?.takeIf { it != 0 } ?: if (routine) 31 else (1 shl (startDate.dayOfWeek.value - 1))) }
     var repeatEnd by remember { mutableStateOf(existing?.repeatEnd.orEmpty()) }
 
-    var people by remember { mutableStateOf(existing?.people.orEmpty()) }
     var meetingUrl by remember { mutableStateOf(existing?.meetingUrl.orEmpty()) }
     var location by remember { mutableStateOf(existing?.location.orEmpty()) }
-    var category by remember { mutableStateOf(existing?.category.orEmpty()) }
     var offsets by remember { mutableStateOf(existing?.minutes().orEmpty()) }
     var notes by remember { mutableStateOf(existing?.notes.orEmpty()) }
 
+    var activeTimeField by remember { mutableStateOf<ActiveTimeField?>(null) }
     var showTimezoneDialog by remember { mutableStateOf(false) }
     var showRepeatDialog by remember { mutableStateOf(false) }
 
     fun pickDate(current: LocalDate, onPick: (LocalDate) -> Unit) {
         DatePickerDialog(context, { _, y, m, d -> onPick(LocalDate.of(y, m + 1, d)) }, current.year, current.monthValue - 1, current.dayOfMonth).show()
-    }
-    fun pickTime(current: LocalTime, onPick: (LocalTime) -> Unit) {
-        TimePickerDialog(context, { _, h, min -> onPick(LocalTime.of(h, min)) }, current.hour, current.minute, use24).show()
     }
 
     val isRepeating = routine || repeatRule != "NONE"
@@ -148,9 +159,9 @@ fun PlanEditor(routine: Boolean, existing: Plan?, initial: LocalDate, close: () 
                     .navigationBarsPadding()
                     .imePadding()
             ) {
-                // Top bar: Cancel (X) and Save
+                // Header: Close, Title, Save
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -187,12 +198,12 @@ fun PlanEditor(routine: Boolean, existing: Plan?, initial: LocalDate, close: () 
                                     complete = existing?.complete ?: false,
                                     offsets = offsets.joinToString(","),
                                     priority = existing?.priority ?: "Normal",
-                                    category = category.trim(),
+                                    category = existing?.category.orEmpty(),
                                     notes = notes.trim(),
                                     allDay = allDay,
                                     endDate = effectiveEndDate,
                                     timezone = timezone,
-                                    people = people.trim(),
+                                    people = existing?.people.orEmpty(),
                                     meetingUrl = meetingUrl.trim(),
                                     location = location.trim(),
                                     repeatRule = if (routine && repeatRule == "NONE") "CUSTOM" else repeatRule,
@@ -206,15 +217,15 @@ fun PlanEditor(routine: Boolean, existing: Plan?, initial: LocalDate, close: () 
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                // Scrollable Google Calendar-style icon rows
+                // Compact scrollable form
                 Column(
                     Modifier
                         .weight(1f)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    // 1. Prominent Title
+                    // Add title field
                     TextField(
                         value = title,
                         onValueChange = { title = it.take(180) },
@@ -227,12 +238,12 @@ fun PlanEditor(routine: Boolean, existing: Plan?, initial: LocalDate, close: () 
                             focusedIndicatorColor = MaterialTheme.colorScheme.primary,
                             unfocusedIndicatorColor = MaterialTheme.colorScheme.outlineVariant
                         ),
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
                     )
 
-                    // 2. All-day toggle
+                    // Section A — Date and Time
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
@@ -241,9 +252,8 @@ fun PlanEditor(routine: Boolean, existing: Plan?, initial: LocalDate, close: () 
                         Switch(checked = allDay, onCheckedChange = { allDay = it })
                     }
 
-                    // 3 & 4. Start date and Start time / Due time (or explicit All-day reminder time)
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        Modifier.fillMaxWidth().padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
@@ -261,7 +271,8 @@ fun PlanEditor(routine: Boolean, existing: Plan?, initial: LocalDate, close: () 
                         if (!allDay) {
                             Text(
                                 startTime.format(timeFormatter),
-                                Modifier.clickable { pickTime(startTime) { startTime = it } }.padding(vertical = 8.dp, horizontal = 6.dp),
+                                Modifier.clickable { activeTimeField = ActiveTimeField.START }
+                                    .padding(vertical = 8.dp, horizontal = 6.dp),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Medium
@@ -271,15 +282,21 @@ fun PlanEditor(routine: Boolean, existing: Plan?, initial: LocalDate, close: () 
 
                     if (allDay && offsets.isNotEmpty()) {
                         Row(
-                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            Modifier.fillMaxWidth().padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             Spacer(Modifier.size(24.dp))
-                            Text("All-day reminder time", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "Reminder time",
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             Text(
                                 allDayReminderTime.format(timeFormatter),
-                                Modifier.clickable { pickTime(allDayReminderTime) { allDayReminderTime = it } }.padding(vertical = 6.dp, horizontal = 6.dp),
+                                Modifier.clickable { activeTimeField = ActiveTimeField.ALL_DAY_REMINDER }
+                                    .padding(vertical = 6.dp, horizontal = 6.dp),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Medium
@@ -287,17 +304,17 @@ fun PlanEditor(routine: Boolean, existing: Plan?, initial: LocalDate, close: () 
                         }
                     }
 
-                    // 5. Optional end date and time
                     AnimatedVisibility(visible = !allDay) {
                         Column {
                             if (!hasEndTime) {
                                 TextButton(
                                     onClick = { hasEndTime = true; endDate = startDate },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                     modifier = Modifier.padding(start = 32.dp)
-                                ) { Text("+ Add end time") }
+                                ) { Text("Add end time") }
                             } else {
                                 Row(
-                                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                                 ) {
@@ -312,7 +329,8 @@ fun PlanEditor(routine: Boolean, existing: Plan?, initial: LocalDate, close: () 
                                     )
                                     Text(
                                         endTime.format(timeFormatter),
-                                        Modifier.clickable { pickTime(endTime) { endTime = it } }.padding(vertical = 8.dp, horizontal = 6.dp),
+                                        Modifier.clickable { activeTimeField = ActiveTimeField.END }
+                                            .padding(vertical = 8.dp, horizontal = 6.dp),
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = if (!validEnd) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.Medium
@@ -327,10 +345,10 @@ fun PlanEditor(routine: Boolean, existing: Plan?, initial: LocalDate, close: () 
                         }
                     }
 
-                    // 6. Timezone
-                    EditorIconRow(Icons.Rounded.Info, timezone) { showTimezoneDialog = true }
+                    EditorPainterRow(painterResource(R.drawable.ic_globe), displayTimezoneName(timezone)) {
+                        showTimezoneDialog = true
+                    }
 
-                    // 7. Repeat schedule
                     val repeatLabel = when (repeatRule) {
                         "DAILY" -> "Daily"
                         "WEEKLY" -> "Weekly"
@@ -339,65 +357,64 @@ fun PlanEditor(routine: Boolean, existing: Plan?, initial: LocalDate, close: () 
                             .joinToString(", ") { it.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }.ifBlank { "Select days" }
                         else -> "Does not repeat"
                     }
-                    EditorIconRow(Icons.Rounded.Refresh, repeatLabel) { showRepeatDialog = true }
+                    EditorVectorRow(Icons.Rounded.Refresh, repeatLabel) { showRepeatDialog = true }
 
                     HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
 
-                    // 8. Add people
+                    // Section B — Optional Task Details (exact order: video meeting link, location, notification)
                     EditorInputRow(
-                        icon = Icons.Rounded.Person,
-                        value = people,
-                        onChange = { people = it.take(500) },
-                        placeholder = "Add people",
-                        supporting = if (people.isNotBlank()) "Saved locally on this device (no invitations sent)" else null
-                    )
-
-                    // 9. Add video meeting link
-                    EditorInputRow(
-                        icon = Icons.Rounded.PlayArrow,
+                        icon = { Icon(painterResource(R.drawable.ic_videocam), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         value = meetingUrl,
                         onChange = { meetingUrl = it.take(500) },
-                        placeholder = "Add video meeting link (Meet, Zoom, Teams)"
+                        placeholder = "Add video meeting link"
                     )
 
-                    // 10. Add location
                     EditorInputRow(
-                        icon = Icons.Rounded.LocationOn,
+                        icon = { Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         value = location,
                         onChange = { location = it.take(300) },
                         placeholder = "Add location"
                     )
 
-                    // 11. Category
-                    EditorInputRow(
-                        icon = Icons.Rounded.Star,
-                        value = category,
-                        onChange = { category = it.take(80) },
-                        placeholder = "Category"
-                    )
-
-                    HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
-
-                    // 12. Google Calendar-style ReminderOffsetSelector
                     ReminderOffsetSelector(
                         offsets = offsets,
-                        advance5Enabled = !allDay && options.enabled("advance5"),
                         onChange = { offsets = it }
                     )
 
                     HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
 
-                    // 13. Notes
+                    // Section C — Description
                     EditorInputRow(
-                        icon = Icons.Rounded.Edit,
+                        icon = { Icon(painterResource(R.drawable.ic_description), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         value = notes,
                         onChange = { notes = it.take(4000) },
-                        placeholder = "Add description or notes",
+                        placeholder = "Add description",
                         singleLine = false
                     )
                 }
             }
         }
+    }
+
+    activeTimeField?.let { field ->
+        val initialTime = when (field) {
+            ActiveTimeField.START -> startTime
+            ActiveTimeField.END -> endTime
+            ActiveTimeField.ALL_DAY_REMINDER -> allDayReminderTime
+        }
+        ModernTimePickerDialog(
+            initialTime = initialTime,
+            is24Hour = use24,
+            onDismiss = { activeTimeField = null },
+            onConfirm = { picked ->
+                when (field) {
+                    ActiveTimeField.START -> startTime = picked
+                    ActiveTimeField.END -> endTime = picked
+                    ActiveTimeField.ALL_DAY_REMINDER -> allDayReminderTime = picked
+                }
+                activeTimeField = null
+            }
+        )
     }
 
     if (showTimezoneDialog) {
@@ -425,7 +442,10 @@ fun PlanEditor(routine: Boolean, existing: Plan?, initial: LocalDate, close: () 
                             color = if (timezone == zoneId) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(zoneId, Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                Text(displayTimezoneName(zoneId), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(zoneId, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                 }
@@ -490,7 +510,7 @@ fun PlanEditor(routine: Boolean, existing: Plan?, initial: LocalDate, close: () 
 }
 
 @Composable
-private fun EditorIconRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun EditorVectorRow(icon: ImageVector, label: String, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -505,48 +525,49 @@ private fun EditorIconRow(icon: ImageVector, label: String, onClick: () -> Unit)
 }
 
 @Composable
+private fun EditorPainterRow(painter: Painter, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Icon(painter, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
 private fun EditorInputRow(
-    icon: ImageVector,
+    icon: @Composable () -> Unit,
     value: String,
     onChange: (String) -> Unit,
     placeholder: String,
-    supporting: String? = null,
     singleLine: Boolean = true
 ) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = if (singleLine) Modifier else Modifier.padding(top = 14.dp)
-            )
-            TextField(
-                value = value,
-                onValueChange = onChange,
-                placeholder = { Text(placeholder) },
-                singleLine = singleLine,
-                minLines = if (singleLine) 1 else 2,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                    unfocusedIndicatorColor = Color.Transparent
-                ),
-                modifier = Modifier.weight(1f)
-            )
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Box(if (singleLine) Modifier else Modifier.padding(top = 14.dp)) {
+            icon()
         }
-        if (supporting != null) {
-            Text(
-                supporting,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 40.dp, bottom = 4.dp)
-            )
-        }
+        TextField(
+            value = value,
+            onValueChange = onChange,
+            placeholder = { Text(placeholder) },
+            singleLine = singleLine,
+            minLines = if (singleLine) 1 else 2,
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
+                focusedIndicatorColor = MaterialTheme.colorScheme.primary,
+                unfocusedIndicatorColor = Color.Transparent
+            ),
+            modifier = Modifier.weight(1f)
+        )
     }
 }

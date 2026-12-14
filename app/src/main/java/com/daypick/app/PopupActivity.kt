@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -20,6 +21,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.LocalDate
 
@@ -124,6 +126,7 @@ private fun PopupHost(app: DayPick, intent: Intent, finish: () -> Unit) {
     val fromTile = intent.getBooleanExtra("fromTile", false)
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
+    val windowInfo = LocalWindowInfo.current
 
     val requestExit: () -> Unit = {
         scope.launch {
@@ -135,6 +138,9 @@ private fun PopupHost(app: DayPick, intent: Intent, finish: () -> Unit) {
     LaunchedEffect(Unit) {
         if (fromTile) {
             snapshotFlow { lifecycleState }.first { it == Lifecycle.State.RESUMED }
+            withTimeoutOrNull(450L) {
+                snapshotFlow { windowInfo.isWindowFocused }.first { it }
+            }
             withFrameNanos { }
             delay(Motion.QS_POST_COLLAPSE_DELAY_MS)
             val enterMs = Motion.duration(Motion.QS_POPUP_ENTER_MS, options, systemReduced)

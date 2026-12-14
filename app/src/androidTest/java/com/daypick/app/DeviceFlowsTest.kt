@@ -64,7 +64,7 @@ class DeviceFlowsTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.onNodeWithText("Tasks").performClick()
                 compose.onNodeWithContentDescription("Add to schedule").performClick()
-                compose.onNode(hasSetTextAction() and hasText("Title")).performTextInput(title)
+                compose.onNode(hasSetTextAction() and hasText("Add title")).performTextInput(title)
                 compose.onNodeWithText("Save").performClick()
                 val checkbox = hasContentDescription("Task completion for $title")
                 compose.waitUntil(10_000) {
