@@ -2,7 +2,10 @@ package com.daypick.app
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.setContent
@@ -29,6 +32,13 @@ class PopupActivity : ComponentActivity() {
         overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
         overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
         window.setWindowAnimations(0)
+        window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND or WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        window.setBackgroundBlurRadius(0)
+        window.attributes = window.attributes.apply {
+            blurBehindRadius = 0
+            dimAmount = 0f
+        }
         enableEdgeToEdge()
         request = intent
         generation = savedInstanceState?.getInt("popupGeneration") ?: 0
