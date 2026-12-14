@@ -90,7 +90,7 @@ jobs:
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$APK_SRC"
           OUT_DIR="dist"
           mkdir -p "$OUT_DIR"
-          APK_NAME="DayPick-v${{ steps.version.outputs.name }}-release.apk"
+          APK_NAME="DayPick-v${{ steps.version.outputs.name }}.apk"
           cp "$APK_SRC" "$OUT_DIR/$APK_NAME"
           (cd "$OUT_DIR" && sha256sum "$APK_NAME" > "${APK_NAME}.sha256")
           echo "apk_path=$OUT_DIR/$APK_NAME" >> "$GITHUB_OUTPUT"
@@ -115,13 +115,28 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           SHA_VALUE=$(awk '{print $1}' "${{ steps.package.outputs.sha_path }}")
-          gh release create "${{ steps.version.outputs.tag }}" \
+          TAG="${{ steps.version.outputs.tag }}"
+          TITLE="Day Pick $TAG"
+          NOTES_FILE="$RUNNER_TEMP/daypick-release-notes.md"
+          if [ "$TAG" = "v1.0.0" ]; then
+            TITLE="$TITLE — First Official Release"
+            cat > "$NOTES_FILE" <<'EOF'
+          Day Pick is an offline-first agenda for Android 16 and newer. This first stable release brings device calendar events, local tasks, and recurring routines into one schedule.
+
+          - Open your agenda from Android Quick Settings. Browse dates, pin the popup, or swipe to dismiss it.
+          - View events from synced device calendars alongside local tasks and routines. Create items from the full-width options in the schedule dialog.
+          - Get reminders before events, snooze alerts, and preview reminder and snooze styles in Settings.
+          - Choose wallpaper-based Material You colors or use the system, light, dark, or AMOLED theme.
+          EOF
+          else
+            printf 'Day Pick %s for Android 16 and newer.\n' "$TAG" > "$NOTES_FILE"
+          fi
+          printf '\nDesigned and developed by Shahariar Shakib.\n\n- **APK** `%s`\n- **SHA-256** `%s`\n' \
+            "${{ steps.package.outputs.apk_name }}" "$SHA_VALUE" >> "$NOTES_FILE"
+          gh release create "$TAG" \
             "${{ steps.package.outputs.apk_path }}" \
             "${{ steps.package.outputs.sha_path }}" \
-            --title "Day Pick ${{ steps.version.outputs.tag }}" \
-            --notes "Day Pick ${{ steps.version.outputs.tag }} (Android 16+, minSdk 36)
-
-          Designed & Developed by Shahariar Shakib (https://github.com/beingshahariar)
-
-          **APK:** \`${{ steps.package.outputs.apk_name }}\`
-          **SHA-256:** \`${SHA_VALUE}\`"
+            --target "$GITHUB_SHA" \
+            --latest \
+            --title "$TITLE" \
+            --notes-file "$NOTES_FILE"

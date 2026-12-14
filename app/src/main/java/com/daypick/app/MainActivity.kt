@@ -13,6 +13,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
@@ -25,10 +26,17 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -185,12 +193,95 @@ private fun Dashboard(app: DayPick, model: DashboardModel, settingsFirst: Boolea
             editor = null
         }
     }
-    if (quickAdd) AlertDialog(onDismissRequest = { quickAdd = false }, title = { Text("Add to your schedule") },
-        text = { Column { 
-            TextButton(onClick = { quickAdd = false; context.openCalendar(if (screen == Screen.CALENDAR) selected else today, add = true) }) { Text("Calendar event") }
-            TextButton(onClick = { quickAdd = false; editor = false }) { Text("Local task") }
-            TextButton(onClick = { quickAdd = false; editor = true }) { Text("Routine") }
-        } }, confirmButton = { TextButton(onClick = { quickAdd = false }) { Text("Cancel") } })
+    if (quickAdd) {
+        val openOption: (() -> Unit) -> Unit = { action ->
+            if (quickAdd) {
+                quickAdd = false
+                action()
+            }
+        }
+        val maxOffset = with(LocalDensity.current) { 56.dp.roundToPx() }
+        val dialogAlignment = Alignment { size, space, layoutDirection ->
+            val center = Alignment.Center.align(size, space, layoutDirection)
+            val roomBelow = (space.height - size.height).coerceAtLeast(0) / 2
+            val offset = minOf((space.height * 0.06f).toInt(), maxOffset, roomBelow)
+            center + IntOffset(0, offset)
+        }
+        Dialog(
+            onDismissRequest = { quickAdd = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.matchParentSize().pointerInput(Unit) {
+                    detectTapGestures { quickAdd = false }
+                })
+                Box(
+                    modifier = Modifier.fillMaxSize().safeDrawingPadding()
+                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                    contentAlignment = dialogAlignment
+                ) {
+                    Surface(
+                        modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+                        shape = AlertDialogDefaults.shape,
+                        color = AlertDialogDefaults.containerColor,
+                        tonalElevation = AlertDialogDefaults.TonalElevation
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(vertical = 22.dp)
+                        ) {
+                            Text(
+                                "Add to your schedule",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = AlertDialogDefaults.titleContentColor,
+                                modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp)
+                            )
+                            ScheduleOptionRow("Calendar event") {
+                                openOption {
+                                    context.openCalendar(if (screen == Screen.CALENDAR) selected else today, add = true)
+                                }
+                            }
+                            ScheduleOptionRow("Local task") {
+                                openOption { editor = false }
+                            }
+                            ScheduleOptionRow("Routine") {
+                                openOption { editor = true }
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 24.dp, end = 24.dp, top = 12.dp),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(onClick = { quickAdd = false }) { Text("Cancel") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScheduleOptionRow(label: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 36.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
 }
 
 @Composable
