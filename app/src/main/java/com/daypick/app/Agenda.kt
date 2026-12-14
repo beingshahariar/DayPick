@@ -45,7 +45,7 @@ fun Context.openCalendar(day: LocalDate, entry: Entry? = null, add: Boolean = fa
         else -> Intent(Intent.ACTION_VIEW, CalendarContract.CONTENT_URI.buildUpon().appendPath("time")
             .appendPath(day.instant().toEpochMilli().toString()).build())
     }
-    if (this is PopupActivity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (this !is android.app.Activity || this is PopupActivity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { startActivity(intent) }.onFailure {
         Toast.makeText(this, "No compatible calendar app is available", Toast.LENGTH_LONG).show()
     }

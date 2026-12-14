@@ -22,6 +22,8 @@ A timed or visual experiment is counted once at its final outcome. Setup routine
 
 ## Priority 1 · Quick Settings collapse
 
+To repeat the comparison, install a debug build and add **Day Pick**, **Day Pick Dialog Test**, and **Day Pick Transition Audit** in Quick Settings. The signed release includes the production **Day Pick** tile.
+
 The visual defect occurs between the tile tap and the return to the previous app. In the reproduced case SystemUI timed out before the Compose popup appeared. The app supplies a translucent activity and requests no activity launch animation. The framework owns the shade transition, and the app-owned sheet has a later entry point.
 
 | Path | Runtime observation | Decision |
