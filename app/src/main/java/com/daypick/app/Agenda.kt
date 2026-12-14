@@ -111,9 +111,8 @@ fun EntryCard(entry: Entry, now: Instant, open: () -> Unit, modifier: Modifier =
     val options = LocalOptions.current
     val context = LocalContext.current
     val ongoing = !entry.allDay && now >= entry.start && now < entry.end
-    val sourceText = if (compact) entry.compactSource() else entry.source
     val timeText = entry.time(options["clock"], android.text.format.DateFormat.is24HourFormat(context))
-    val metaLine = if (sourceText.isNotBlank()) "$timeText · $sourceText" else timeText
+    val metaLine = if (entry.eventId == null && entry.source.isNotBlank()) "$timeText · ${entry.source}" else timeText
     Surface(onClick = open, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
         color = if (ongoing) MaterialTheme.colorScheme.primaryContainer else if (compact) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer) {
         Row(Modifier.padding(if (compact) 12.dp else 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -125,9 +124,19 @@ fun EntryCard(entry: Entry, now: Instant, open: () -> Unit, modifier: Modifier =
                 Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis)
                 Text(metaLine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (entry.location.isNotBlank()) Text(entry.location, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                CalendarSourceText(entry, MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (ongoing) Text("Now", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         }
+    }
+}
+
+@Composable
+internal fun CalendarSourceText(entry: Entry, color: Color) {
+    val label = entry.calendarSourceLabel
+    if (label.isNotBlank()) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = color,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

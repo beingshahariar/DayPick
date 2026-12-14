@@ -230,11 +230,16 @@ class AuditRegressionTest {
         assertEquals(0, Motion.duration(350, defaults, systemReduced = true))
     }
 
-    @Test fun compactSourceHidesEmailsAndCountdownLabelsAreAccurate() {
-        val emailEvent = Entry("e1", "Class", start, start.plusSeconds(3600), false, "", "sshahariar037@gmail.com", "", emptyList())
+    @Test fun calendarSourceUsesTheAccountWithANameFallbackAndSkipsLocalTasks() {
+        val emailEvent = Entry("e1", "Class", start, start.plusSeconds(3600), false, "", "Classes",
+            "", emptyList(), eventId = 1, calendarAccount = "student@example.com")
         val localTask = Entry("local:1:2026-12-14", "Read", start, start.plusSeconds(60), false, "", "Task", "", emptyList())
-        assertEquals("Calendar", emailEvent.compactSource())
-        assertEquals("Task", localTask.compactSource())
+        assertEquals("student@example.com", emailEvent.calendarSourceLabel)
+        assertEquals("Classes", emailEvent.copy(calendarAccount = null).calendarSourceLabel)
+        assertEquals("", localTask.calendarSourceLabel)
+    }
+
+    @Test fun reminderCountdownLabelsAreAccurate() {
         assertEquals("30 MIN LEFT", reminderCountdownLabel(start.minusSeconds(30 * 60), start, start.plusSeconds(3600)))
         assertEquals("IN PROGRESS", reminderCountdownLabel(start.plusSeconds(600), start, start.plusSeconds(3600)))
         assertEquals("ENDED", reminderCountdownLabel(start.plusSeconds(4000), start, start.plusSeconds(3600)))

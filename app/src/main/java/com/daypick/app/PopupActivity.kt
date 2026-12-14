@@ -92,6 +92,10 @@ class PopupActivity : ComponentActivity() {
                 .putExtra("entryAllDay", entry.allDay)
                 .putExtra("entryLocation", entry.location)
                 .putExtra("entrySource", entry.source)
+                .putExtra("entryEventId", entry.eventId ?: -1L)
+                .putExtra("entryOriginalStart", entry.originalStart)
+                .putExtra("entryOriginalEnd", entry.originalEnd)
+                .putExtra("entryCalendarAccount", entry.calendarAccount)
                 .putExtra("date", entry.start.date().toString())
 
         fun previewReminderIntent(context: Context, kind: String, snoozeMinutes: Int): Intent {
@@ -179,7 +183,12 @@ private fun PopupHost(app: DayPick, intent: Intent, finish: () -> Unit) {
             location = intent.getStringExtra("entryLocation").orEmpty(),
             source = intent.getStringExtra("entrySource").orEmpty(),
             notes = if (isPreview) "Sample preview event. No calendar data or alarms were modified." else "",
-            offsets = emptyList()
+            offsets = emptyList(),
+            eventId = intent.getLongExtra("entryEventId", -1L).takeIf { it >= 0 }
+                ?: entryKey.takeIf { it.startsWith("calendar:") }?.split(':')?.getOrNull(1)?.toLongOrNull(),
+            originalStart = intent.getLongExtra("entryOriginalStart", startMs),
+            originalEnd = intent.getLongExtra("entryOriginalEnd", endMs),
+            calendarAccount = intent.getStringExtra("entryCalendarAccount")
         )
         PopupMode.Reminder(
             ReminderPopupPayload(

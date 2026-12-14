@@ -1,17 +1,22 @@
 package com.daypick.app
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.ZoneId
 
 @RunWith(AndroidJUnit4::class)
 class DeviceFlowsTest {
@@ -84,6 +89,49 @@ class DeviceFlowsTest {
                 app.storage.plans().filter { it.title == title }.forEach { app.storage.remove(it) }
                 app.refresh()
             }
+        }
+    }
+
+    @Test fun reminderCardSwipeRespectsPinAndDismissesAfterUnpin() {
+        val preferences = Preferences(context)
+        val original = runBlocking { preferences.state.first() }
+        val configured = mapOf("alert" to "3", "auto" to "true", "swipe" to "true", "popupHeight" to "65")
+        try {
+            runBlocking { configured.forEach { (key, value) -> preferences.set(key, value) } }
+            val day = LocalDate.now().plusMonths(6)
+            val start = day.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant()
+            val preview = PopupActivity.previewReminderIntent(context, "snooze", 10)
+                .putExtra("date", day.toString())
+                .putExtra("entryStart", start.toEpochMilli())
+                .putExtra("entryEnd", start.plusSeconds(3600).toEpochMilli())
+            ActivityScenario.launch<PopupActivity>(preview).use { scenario ->
+                val popup = compose.onNodeWithTag("dayPickPopupReady")
+                compose.waitUntil(10_000) { compose.onAllNodesWithTag("dayPickPopupReady").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText("Pin").performClick()
+                val card = compose.onNodeWithText("Sample · Design Review (Preview)")
+                val previousDate = compose.onNodeWithContentDescription("Previous date")
+                val sheetTop = previousDate.getUnclippedBoundsInRoot().top
+                val cardBounds = card.getUnclippedBoundsInRoot()
+                val popupBounds = popup.getUnclippedBoundsInRoot()
+                val height = popupBounds.bottom - popupBounds.top
+                val localY = (cardBounds.top + cardBounds.bottom) / 2f - popupBounds.top
+                popup.performTouchInput {
+                    swipe(Offset(center.x, localY.toPx()), Offset(center.x, (localY + 44.dp).toPx()), 360)
+                }
+                assertEquals(sheetTop, previousDate.getUnclippedBoundsInRoot().top)
+                val pinnedBounds = popup.getUnclippedBoundsInRoot()
+                assertEquals(height, pinnedBounds.bottom - pinnedBounds.top)
+                compose.mainClock.advanceTimeBy(3_500)
+                popup.assertIsDisplayed()
+                compose.onNodeWithText("Unpin").performClick()
+                popup.performTouchInput {
+                    swipe(Offset(center.x, localY.toPx()), Offset(center.x, (localY + 44.dp).toPx()), 360)
+                }
+                compose.waitUntil(2_000) { scenario.state == Lifecycle.State.DESTROYED }
+                assertEquals("65", runBlocking { preferences.state.first()["popupHeight"] })
+            }
+        } finally {
+            runBlocking { configured.keys.forEach { key -> preferences.set(key, original[key]) } }
         }
     }
 }

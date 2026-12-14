@@ -34,4 +34,19 @@ class CalendarFixtureTest {
         assertTrue(filtered.any { it.title == "QA timed upcoming" })
         Unit
     }
+
+    @Test fun eventSourcesFollowCalendarAccountsAndFallBackToDisplayName() = runBlocking {
+        val device = DeviceCalendar(InstrumentationRegistry.getInstrumentation().targetContext)
+        assumeTrue("Requires calendar consent on the isolated QA emulator", device.granted)
+        assumeTrue("Requires the multi-account calendar fixture",
+            device.sources().any { it.account == "daypick.primary@example.com" })
+        val date = LocalDate.now()
+        val entries = device.entries(date, date.plusDays(2), Options())
+        assertEquals("daypick.primary@example.com",
+            entries.single { it.title == "QA timed upcoming" }.calendarSourceLabel)
+        assertEquals("daypick.secondary@example.com",
+            entries.single { it.title == "QA weekly occurrence" }.calendarSourceLabel)
+        assertEquals("Day Pick QA Local",
+            entries.single { it.title == "QA calendar name fallback" }.calendarSourceLabel)
+    }
 }

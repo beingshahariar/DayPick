@@ -5,11 +5,11 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteException
-import android.provider.CalendarContract
 import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
 import android.provider.CalendarContract.Reminders
+import android.util.Patterns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -29,17 +29,18 @@ class DeviceCalendar(private val context: Context) : ScheduleSource {
 
     suspend fun sources(): List<CalendarSource> = withContext(Dispatchers.IO) {
         if (!granted) return@withContext emptyList()
-        runCatching {
-            resolver.query(Calendars.CONTENT_URI,
-                arrayOf(Calendars._ID, Calendars.CALENDAR_DISPLAY_NAME, Calendars.ACCOUNT_NAME),
-                null, null, Calendars.CALENDAR_DISPLAY_NAME)?.use { cursor ->
-                buildList {
-                    while (cursor.moveToNext()) add(CalendarSource(cursor.getLong(0),
-                        cursor.getString(1).orEmpty(), cursor.getString(2).orEmpty()))
-                }
-            }.orEmpty()
-        }.getOrDefault(emptyList())
+        runCatching { readSources().orEmpty() }.getOrDefault(emptyList())
     }
+
+    private fun readSources(): List<CalendarSource>? =
+        resolver.query(Calendars.CONTENT_URI,
+            arrayOf(Calendars._ID, Calendars.CALENDAR_DISPLAY_NAME, Calendars.ACCOUNT_NAME),
+            null, null, Calendars.CALENDAR_DISPLAY_NAME)?.use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) add(CalendarSource(cursor.getLong(0),
+                    cursor.getString(1).orEmpty(), cursor.getString(2).orEmpty()))
+            }
+        }
 
     override suspend fun entries(from: LocalDate, until: LocalDate, options: Options): List<Entry> =
         withContext(Dispatchers.IO) {
@@ -62,11 +63,7 @@ class DeviceCalendar(private val context: Context) : ScheduleSource {
         val zone = ZoneId.systemDefault()
         val startOfWindow = from.instant(zone)
         val endOfWindow = until.instant(zone)
-        val calendars = mutableMapOf<Long, String>()
-        resolver.query(Calendars.CONTENT_URI, arrayOf(Calendars._ID, Calendars.CALENDAR_DISPLAY_NAME),
-            null, null, null)?.use { cursor ->
-            while (cursor.moveToNext()) calendars[cursor.getLong(0)] = cursor.getString(1).orEmpty()
-        } ?: throw CalendarReadUnavailable()
+        val calendars = readSources()?.associateBy { it.id } ?: throw CalendarReadUnavailable()
         val uri = Instances.CONTENT_URI.buildUpon()
         ContentUris.appendId(uri, from.minusDays(1).instant(zone).toEpochMilli())
         ContentUris.appendId(uri, until.plusDays(1).instant(zone).toEpochMilli())
@@ -88,9 +85,11 @@ class DeviceCalendar(private val context: Context) : ScheduleSource {
                     val starts = calendarInstant(rawStart, allDay, zone)
                     val ends = calendarInstant(rawEnd, allDay, zone).coerceAtLeast(starts.plusSeconds(1))
                     if (starts >= endOfWindow || ends <= startOfWindow) continue
+                    val source = calendars[calendar]
                     val entry = Entry("calendar:$id:$rawStart", cursor.getString(3)?.ifBlank { null } ?: "Untitled event",
-                        starts, ends, allDay, cursor.getString(5).orEmpty(), calendars[calendar].orEmpty().ifBlank { "Calendar" },
-                        cursor.getString(7).orEmpty(), emptyList(), id, rawStart, rawEnd)
+                        starts, ends, allDay, cursor.getString(5).orEmpty(), source?.name.orEmpty(),
+                        cursor.getString(7).orEmpty(), emptyList(), id, rawStart, rawEnd,
+                        calendarAccount = source?.account?.trim()?.takeIf { Patterns.EMAIL_ADDRESS.matcher(it).matches() })
                     add(ProviderInstance(entry, cursor.getInt(8) == 1,
                         if (cursor.isNull(9)) null else cursor.getLong(9)))
                 }

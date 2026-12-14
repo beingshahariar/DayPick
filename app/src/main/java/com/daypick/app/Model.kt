@@ -167,9 +167,11 @@ data class Entry(
     val originalEnd: Long = end.toEpochMilli(),
     val reminderAnchor: Instant? = null,
     val people: String = "",
-    val meetingUrl: String = ""
+    val meetingUrl: String = "",
+    val calendarAccount: String? = null
 ) {
     val isLocalTask: Boolean get() = eventId == null && key.startsWith("local:") && source != "Routine"
+    val calendarSourceLabel: String get() = if (eventId != null) calendarAccount ?: source else ""
 
     fun time(clock: String, system24: Boolean, zone: ZoneId = ZoneId.systemDefault()): String {
         if (allDay) return "All day"
@@ -178,10 +180,6 @@ data class Entry(
         return formatter.format(start) + if (isLocalTask) "" else " – " + formatter.format(end)
     }
 
-    fun compactSource(): String {
-        if (source.isBlank()) return ""
-        return if ('@' in source) "Calendar" else source
-    }
 }
 
 @Entity

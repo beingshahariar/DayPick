@@ -1,16 +1,12 @@
 package com.daypick.app
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -28,23 +24,24 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -54,7 +51,7 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import kotlin.math.roundToInt
+import kotlin.math.abs
 
 data class ReminderPopupPayload(
     val alarmId: String,
@@ -164,8 +161,10 @@ fun CalendarPopup(
     )
     LaunchedEffect(idle, interaction, selected) {
         dismissWhenIdle(idle) {
-            reminderPayload?.onDismiss?.invoke()
-            onRequestClose()
+            if (!pinned && !touching && !motion.isDragging && motion.phase == PopupPhase.Visible) {
+                reminderPayload?.onDismiss?.invoke()
+                onRequestClose()
+            }
         }
     }
 
@@ -181,18 +180,28 @@ fun CalendarPopup(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val sheetHeight = (maxHeight * heightFraction).coerceAtLeast(240.dp)
         val sheetHeightPx = with(density) { sheetHeight.toPx() }.coerceAtLeast(1f)
-        val dismissDistancePx = with(density) { 48.dp.toPx() }
-        val dismissVelocityPx = with(density) { 480.dp.toPx() }
-        val enterFraction = motion.offsetFraction.value
-        val touchSlop = LocalViewConfiguration.current.touchSlop
-        var sheetRootY by remember { mutableFloatStateOf(0f) }
-        var listBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
+        val dismissDistancePx = with(density) { 24.dp.toPx() }
+        val dismissVelocityPx = with(density) { 280.dp.toPx() }
+        val swipeEnabled by rememberUpdatedState(!pinned && options.enabled("swipe"))
+        val returnMs by rememberUpdatedState(Motion.duration(Motion.POPUP_SWIPE_RETURN_MS, options, systemReduced))
+        val dismiss by rememberUpdatedState {
+            reminderPayload?.onDismiss?.invoke()
+            onRequestClose()
+        }
+        val swipe = remember(motion, sheetHeightPx) {
+            PopupSwipeSession(motion, sheetHeightPx) { swipeEnabled }
+        }
+        val togglePin: () -> Unit = {
+            pinned = !pinned
+            if (pinned) motion.resetDrag()
+            interaction++
+        }
 
         if (showScrim) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = .32f * (1f - enterFraction) * (1f - backProgress * 0.5f) }
+                    .graphicsLayer { alpha = .32f * (1f - motion.offsetFraction) * (1f - backProgress * 0.5f) }
                     .background(Color.Black)
                     .then(
                         if (options.enabled("outside")) {
@@ -217,94 +226,78 @@ fun CalendarPopup(
                 .fillMaxWidth()
                 .height(sheetHeight)
                 .testTag(if (motion.phase == PopupPhase.Visible && !loading) "dayPickPopupReady" else "dayPickPopup")
-                .onGloballyPositioned { coords ->
-                    sheetRootY = coords.positionInRoot().y
-                }
-                .graphicsLayer {
-                    val baseOffset = sheetHeightPx * enterFraction + motion.dragOffsetPx
-                    val backSlide = (1f - enterFraction) * size.height * backProgress * 0.22f
-                    translationY = baseOffset + backSlide
-                }
-                .pointerInput(sheetHeightPx, options, pinned) {
-                    val velocityTracker = VelocityTracker()
+                // Pointer coordinates stay in the stationary parent space as the sheet translates.
+                .pointerInput(swipe, dismissDistancePx, dismissVelocityPx) {
+                    val touchSlop = viewConfiguration.touchSlop
+                    val velocity = VelocityTracker()
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        val startPos = down.position
-                        var lastPos = startPos
-                        var lockedVertical = false
-                        var lockedHorizontal = false
-                        velocityTracker.resetTracking()
-                        velocityTracker.addPosition(down.uptimeMillis, down.position)
+                        swipe.startedInAgenda = false
+                        swipe.movedFromAgenda = false
                         touching = true
-                        interaction++
+                        velocity.resetTracking()
+                        velocity.addPosition(down.uptimeMillis, down.position)
+                        var horizontal = false
+                        var dismissing = false
+                        var latestMoveTime = down.uptimeMillis
 
-                        val swipeAllowed = !pinned && options.enabled("swipe")
-                        val startedInList = listBoundsInRoot?.let { bounds ->
-                            val rootY = startPos.y + sheetRootY
-                            rootY >= bounds.top && rootY <= bounds.bottom
-                        } ?: false
-
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
-                            if (change == null || !change.pressed) {
-                                touching = false
-                                interaction++
-                                if (lockedVertical) {
-                                    val velocityY = velocityTracker.calculateVelocity().y
-                                    if (motion.dragOffsetPx >= dismissDistancePx || velocityY >= dismissVelocityPx) {
-                                        reminderPayload?.onDismiss?.invoke()
-                                        scope.launch {
-                                            motion.exitFromDrag(
-                                                sheetHeightPx,
-                                                Motion.duration(Motion.POPUP_EXIT_MS, options, systemReduced)
-                                            ) {
-                                                // Host finish/removal is triggered by onRequestClose
-                                                onRequestClose()
-                                            }
+                        try {
+                            while (true) {
+                                val change = awaitPointerEvent(PointerEventPass.Initial)
+                                    .changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    if (motion.isDragging && !swipe.startedInAgenda) change.consume()
+                                    // Let the list finish its own release before settling the sheet.
+                                    awaitPointerEvent(PointerEventPass.Final)
+                                    if (motion.isDragging && swipeEnabled && motion.offsetFraction > 0f) {
+                                        val speed = if (change.uptimeMillis - latestMoveTime <= 40L) {
+                                            velocity.calculateVelocity().y
+                                        } else {
+                                            0f
                                         }
-                                    } else {
-                                        scope.launch {
-                                            motion.returnFromDrag(
-                                                sheetHeightPx,
-                                                Motion.duration(Motion.POPUP_SWIPE_RETURN_MS, options, systemReduced)
-                                            )
+                                        val distance = motion.offsetFraction * sheetHeightPx
+                                        if (distance >= maxOf(touchSlop * 2f, dismissDistancePx) || speed >= dismissVelocityPx) {
+                                            dismissing = true
+                                            dismiss()
+                                            return@awaitEachGesture
                                         }
                                     }
+                                    break
                                 }
-                                break
-                            }
 
-                            velocityTracker.addPosition(change.uptimeMillis, change.position)
-                            val totalDx = change.position.x - startPos.x
-                            val totalDy = change.position.y - startPos.y
-                            val stepDy = change.position.y - lastPos.y
-                            lastPos = change.position
+                                val delta = change.position - change.previousPosition
+                                if (delta != Offset.Zero) {
+                                    velocity.addPosition(change.uptimeMillis, change.position)
+                                    latestMoveTime = change.uptimeMillis
+                                }
+                                if (swipe.startedInAgenda || horizontal || !swipeEnabled ||
+                                    motion.phase != PopupPhase.Visible) continue
 
-                            if (!lockedVertical && !lockedHorizontal) {
-                                val absX = kotlin.math.abs(totalDx)
-                                val absY = kotlin.math.abs(totalDy)
-                                if (absX > touchSlop || absY > touchSlop) {
-                                    if (absX > absY) {
-                                        lockedHorizontal = true
-                                    } else if (totalDy > 0f && swipeAllowed) {
-                                        val canScrollListUp = startedInList && list.canScrollBackward
-                                        if (!canScrollListUp) {
-                                            lockedVertical = true
-                                            motion.startDrag()
-                                            change.consume()
-                                            motion.updateDrag(totalDy, sheetHeightPx)
-                                        }
-                                    } else if (totalDy < 0f && !startedInList) {
-                                        lockedHorizontal = true
+                                if (motion.isDragging) {
+                                    change.consume()
+                                    motion.dragBy(delta.y, sheetHeightPx)
+                                } else {
+                                    val total = change.position - down.position
+                                    if (abs(total.x) > touchSlop && abs(total.x) > abs(total.y)) {
+                                        horizontal = true
+                                    } else if (total.y > touchSlop && total.y > abs(total.x)) {
+                                        motion.startDrag()
+                                        change.consume()
+                                        motion.dragBy(total.y - touchSlop, sheetHeightPx)
                                     }
                                 }
-                            } else if (lockedVertical) {
-                                change.consume()
-                                motion.updateDrag(stepDy, sheetHeightPx)
                             }
+                        } finally {
+                            if (!dismissing) motion.returnFromDrag(scope, returnMs)
+                            touching = false
+                            interaction++
                         }
                     }
+                }
+                .graphicsLayer {
+                    val fraction = motion.offsetFraction
+                    translationY = sheetHeightPx * fraction +
+                        (1f - fraction) * size.height * backProgress * 0.22f
                 },
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -321,7 +314,9 @@ fun CalendarPopup(
                     Modifier
                         .fillMaxWidth()
                         .height(26.dp)
-                        .semantics { contentDescription = "Swipe down to dismiss schedule" },
+                        .semantics {
+                        if (swipeEnabled) contentDescription = "Swipe down to dismiss schedule"
+                    },
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
@@ -392,7 +387,7 @@ fun CalendarPopup(
                             )
                         }
                         if (reminderPayload == null) {
-                            PinButton(pinned = pinned, onToggle = { pinned = !pinned; interaction++ })
+                            PinButton(pinned = pinned, onToggle = togglePin)
                         }
                     }
                 }
@@ -403,9 +398,12 @@ fun CalendarPopup(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .onGloballyPositioned { coords ->
-                            val top = coords.positionInRoot().y
-                            listBoundsInRoot = Rect(0f, top, coords.size.width.toFloat(), top + coords.size.height.toFloat())
+                        .nestedScroll(swipe)
+                        .pointerInput(swipe) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                swipe.startedInAgenda = true
+                            }
                         },
                     transitionSpec = {
                         if (dateSwitchMs == 0) {
@@ -508,7 +506,7 @@ fun CalendarPopup(
                         }
                         PinButton(
                             pinned = pinned,
-                            onToggle = { pinned = !pinned; interaction++ },
+                            onToggle = togglePin,
                             tonal = true
                         )
                         Button(
@@ -546,6 +544,34 @@ fun CalendarPopup(
             }
         }
     }
+}
+
+private class PopupSwipeSession(
+    private val motion: PopupMotionController,
+    private val sheetHeightPx: Float,
+    private val enabled: () -> Boolean
+) : NestedScrollConnection {
+    var startedInAgenda = false
+    var movedFromAgenda = false
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (!enabled() || source != NestedScrollSource.UserInput ||
+            !movedFromAgenda || available.y >= 0f) return Offset.Zero
+        return Offset(0f, motion.dragBy(available.y, sheetHeightPx))
+    }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (!enabled() || source != NestedScrollSource.UserInput ||
+            !startedInAgenda || available.y <= 0f || motion.phase != PopupPhase.Visible) return Offset.Zero
+        if (!movedFromAgenda) {
+            movedFromAgenda = true
+            motion.startDrag()
+        }
+        return Offset(0f, motion.dragBy(available.y, sheetHeightPx))
+    }
+
+    override suspend fun onPreFling(available: Velocity): Velocity =
+        if (movedFromAgenda && enabled()) Velocity(0f, available.y) else Velocity.Zero
 }
 
 @Composable
@@ -617,6 +643,7 @@ private fun ReminderHighlightCard(entry: Entry, kind: String, now: Instant, onCl
                     color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                 )
             }
+            CalendarSourceText(entry, MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.74f))
         }
     }
 }

@@ -2,7 +2,9 @@ package com.daypick.app
 
 import android.content.Context
 import android.provider.Settings
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -11,7 +13,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -72,8 +76,7 @@ enum class PopupPhase {
 
 @Stable
 class PopupMotionController {
-    val offsetFraction = Animatable(1f)
-    var dragOffsetPx by mutableFloatStateOf(0f)
+    var offsetFraction by mutableFloatStateOf(1f)
         private set
     var phase by mutableStateOf(PopupPhase.Hidden)
         private set
@@ -81,105 +84,61 @@ class PopupMotionController {
         private set
 
     private val mutex = Mutex()
+    private var settling: Job? = null
 
     suspend fun enter(durationMs: Int) = mutex.withLock {
         if (phase == PopupPhase.Exiting) return@withLock
-        dragOffsetPx = 0f
         phase = PopupPhase.Entering
-        try {
-            if (durationMs <= 0) {
-                offsetFraction.snapTo(0f)
-            } else {
-                offsetFraction.animateTo(
-                    targetValue = 0f,
-                    animationSpec = tween(durationMillis = durationMs, easing = Motion.EnterEasing)
-                )
-            }
-            phase = PopupPhase.Visible
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        }
+        animateOffset(0f, durationMs, Motion.EnterEasing)
+        phase = PopupPhase.Visible
     }
 
     fun startDrag() {
-        if (phase == PopupPhase.Visible) {
-            isDragging = true
-        }
-    }
-
-    fun updateDrag(deltaPx: Float, maxPx: Float) {
         if (phase != PopupPhase.Visible) return
-        dragOffsetPx = (dragOffsetPx + deltaPx).coerceIn(0f, maxPx)
+        settling?.cancel()
+        isDragging = true
     }
 
-    suspend fun returnFromDrag(sheetHeightPx: Float, durationMs: Int) = mutex.withLock {
+    fun dragBy(deltaPx: Float, sheetHeightPx: Float): Float {
+        if (!isDragging || phase != PopupPhase.Visible) return 0f
+        val consumed = deltaPx.coerceIn(-offsetFraction * sheetHeightPx, (1f - offsetFraction) * sheetHeightPx)
+        offsetFraction = (offsetFraction + consumed / sheetHeightPx).coerceIn(0f, 1f)
+        return consumed
+    }
+
+    fun returnFromDrag(scope: CoroutineScope, durationMs: Int) {
+        if (!isDragging) return
         isDragging = false
-        if (phase != PopupPhase.Visible) {
-            dragOffsetPx = 0f
-            return@withLock
-        }
-        val currentFraction = if (sheetHeightPx > 1f) (dragOffsetPx / sheetHeightPx).coerceIn(0f, 1f) else 0f
-        offsetFraction.snapTo(currentFraction)
-        dragOffsetPx = 0f
-        if (durationMs <= 0) {
-            offsetFraction.snapTo(0f)
-        } else {
-            offsetFraction.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = durationMs, easing = Motion.EnterEasing)
-            )
-        }
+        settling = scope.launch { animateOffset(0f, durationMs, Motion.EnterEasing) }
+    }
+
+    fun resetDrag() {
+        if (phase != PopupPhase.Visible) return
+        settling?.cancel()
+        isDragging = false
+        offsetFraction = 0f
     }
 
     suspend fun exit(durationMs: Int, onHidden: () -> Unit) = mutex.withLock {
-        isDragging = false
         if (phase == PopupPhase.Hidden) {
-            dragOffsetPx = 0f
             onHidden()
             return@withLock
         }
+        settling?.cancel()
+        isDragging = false
         phase = PopupPhase.Exiting
-        dragOffsetPx = 0f
-        try {
-            if (durationMs <= 0) {
-                offsetFraction.snapTo(1f)
-            } else {
-                offsetFraction.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = durationMs, easing = Motion.ExitEasing)
-                )
-            }
-            phase = PopupPhase.Hidden
-            onHidden()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        }
+        animateOffset(1f, durationMs, Motion.ExitEasing)
+        phase = PopupPhase.Hidden
+        onHidden()
     }
 
-    suspend fun exitFromDrag(sheetHeightPx: Float, durationMs: Int, onHidden: () -> Unit) = mutex.withLock {
-        isDragging = false
-        if (phase == PopupPhase.Hidden) {
-            dragOffsetPx = 0f
-            onHidden()
-            return@withLock
-        }
-        val startFraction = if (sheetHeightPx > 1f) (dragOffsetPx / sheetHeightPx).coerceIn(0f, 1f) else 0f
-        offsetFraction.snapTo(startFraction)
-        dragOffsetPx = 0f
-        phase = PopupPhase.Exiting
-        try {
-            if (durationMs <= 0) {
-                offsetFraction.snapTo(1f)
-            } else {
-                offsetFraction.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = durationMs, easing = Motion.ExitEasing)
-                )
+    private suspend fun animateOffset(target: Float, durationMs: Int, easing: Easing) {
+        if (durationMs <= 0 || offsetFraction == target) {
+            offsetFraction = target
+        } else {
+            AnimationState(offsetFraction).animateTo(target, tween(durationMs, easing = easing)) {
+                offsetFraction = value
             }
-            phase = PopupPhase.Hidden
-            onHidden()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
         }
     }
 }
