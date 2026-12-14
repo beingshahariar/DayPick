@@ -6,6 +6,8 @@ import android.content.Intent
 import android.provider.CalendarContract
 import android.widget.Toast
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -64,12 +66,19 @@ fun dateFeedback(change: (LocalDate) -> Unit): (LocalDate) -> Unit {
 @Composable
 fun DateStrip(day: LocalDate, today: LocalDate, entries: List<Entry>, change: (LocalDate) -> Unit,
     scrolling: (Boolean) -> Unit = {}) {
+    val options = LocalOptions.current
+    val context = LocalContext.current
+    val systemReduced = remember(context) { Motion.isSystemReduced(context) }
+    val colorMs = Motion.duration(Motion.DATE_SWITCH_MS, options, systemReduced)
     val first = today.minusDays(3650)
     val last = today.plusDays(3650)
     val state = rememberLazyListState((day.toEpochDay() - first.toEpochDay()).toInt().coerceIn(3, 7300) - 3)
     LaunchedEffect(day) {
         val index = (day.toEpochDay() - first.toEpochDay()).toInt().coerceIn(0, 7300)
-        if (state.layoutInfo.visibleItemsInfo.none { it.index == index }) state.scrollToItem((index - 3).coerceAtLeast(0))
+        if (state.layoutInfo.visibleItemsInfo.none { it.index == index }) {
+            if (colorMs == 0) state.scrollToItem((index - 3).coerceAtLeast(0))
+            else state.animateScrollToItem((index - 3).coerceAtLeast(0))
+        }
     }
     val onScrolling by rememberUpdatedState(scrolling)
     LaunchedEffect(state) {
@@ -80,9 +89,24 @@ fun DateStrip(day: LocalDate, today: LocalDate, entries: List<Entry>, change: (L
             val date = first.plusDays(index.toLong())
             val selected = date == day
             val count = entries.count { it.on(date) }
+            val containerColor by animateColorAsState(
+                targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
+                animationSpec = tween(colorMs, easing = FastOutSlowInEasing),
+                label = "dateStripContainer"
+            )
+            val contentColor by animateColorAsState(
+                targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                animationSpec = tween(colorMs, easing = FastOutSlowInEasing),
+                label = "dateStripContent"
+            )
+            val countColor by animateColorAsState(
+                targetValue = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                animationSpec = tween(colorMs, easing = FastOutSlowInEasing),
+                label = "dateStripCount"
+            )
             Surface(onClick = { change(date) }, shape = MaterialTheme.shapes.large,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
-                contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                color = containerColor,
+                contentColor = contentColor,
                 border = if (date == today && !selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null) {
                 Column(Modifier.widthIn(min = 48.dp).padding(vertical = 7.dp, horizontal = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
@@ -90,7 +114,7 @@ fun DateStrip(day: LocalDate, today: LocalDate, entries: List<Entry>, change: (L
                     Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.titleMedium)
                     Text(if (count == 0) " " else if (count == 1) "1 item" else "$count items",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant)
+                        color = countColor)
                 }
             }
         }

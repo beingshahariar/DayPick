@@ -1,6 +1,7 @@
 package com.daypick.app
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -235,6 +236,7 @@ fun CalendarPopup(
                         swipe.startedInAgenda = false
                         swipe.movedFromAgenda = false
                         touching = true
+                        interaction++
                         velocity.resetTracking()
                         velocity.addPosition(down.uptimeMillis, down.position)
                         var horizontal = false
@@ -342,8 +344,12 @@ fun CalendarPopup(
                                         fadeIn(tween(0)) togetherWith fadeOut(tween(0))
                                     } else {
                                         val dir = slideDirection
-                                        (slideInHorizontally(tween(dateSwitchMs)) { it / 2 * dir } + fadeIn(tween(dateSwitchMs)))
-                                            .togetherWith(slideOutHorizontally(tween(dateSwitchMs)) { -it / 2 * dir } + fadeOut(tween(dateSwitchMs)))
+                                        (slideInHorizontally(tween(dateSwitchMs, easing = FastOutSlowInEasing)) { it / 2 * dir } +
+                                            fadeIn(tween(dateSwitchMs, easing = FastOutSlowInEasing)))
+                                            .togetherWith(
+                                                slideOutHorizontally(tween(dateSwitchMs, easing = FastOutSlowInEasing)) { -it / 2 * dir } +
+                                                    fadeOut(tween(dateSwitchMs, easing = FastOutSlowInEasing))
+                                            )
                                     }
                                 },
                                 label = "Popup date number"
@@ -410,8 +416,12 @@ fun CalendarPopup(
                             fadeIn(tween(0)) togetherWith fadeOut(tween(0))
                         } else {
                             val dir = slideDirection
-                            (slideInHorizontally(tween(dateSwitchMs)) { it / 3 * dir } + fadeIn(tween(dateSwitchMs)))
-                                .togetherWith(slideOutHorizontally(tween(dateSwitchMs)) { -it / 3 * dir } + fadeOut(tween(dateSwitchMs)))
+                            (slideInHorizontally(tween(dateSwitchMs, easing = FastOutSlowInEasing)) { it / 3 * dir } +
+                                fadeIn(tween(dateSwitchMs, easing = FastOutSlowInEasing)))
+                                .togetherWith(
+                                    slideOutHorizontally(tween(dateSwitchMs, easing = FastOutSlowInEasing)) { -it / 3 * dir } +
+                                        fadeOut(tween(dateSwitchMs, easing = FastOutSlowInEasing))
+                                )
                         }
                     },
                     label = "Popup agenda date"

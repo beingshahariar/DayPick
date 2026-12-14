@@ -133,9 +133,11 @@ private fun PopupHost(app: DayPick, intent: Intent, finish: () -> Unit) {
     val windowInfo = LocalWindowInfo.current
 
     val requestExit: () -> Unit = {
-        scope.launch {
-            val exitMs = Motion.duration(Motion.POPUP_EXIT_MS, options, systemReduced)
-            motion.exit(exitMs, finish)
+        if (motion.phase != PopupPhase.Exiting) {
+            scope.launch {
+                val exitMs = Motion.duration(Motion.POPUP_EXIT_MS, options, systemReduced)
+                motion.exit(exitMs, finish)
+            }
         }
     }
 

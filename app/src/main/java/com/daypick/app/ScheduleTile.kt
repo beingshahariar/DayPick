@@ -189,10 +189,12 @@ class ScheduleTile : TileService() {
                     val uiScope = rememberCoroutineScope()
 
                     val requestExit: () -> Unit = {
-                        uiScope.launch {
-                            val exitMs = Motion.duration(Motion.POPUP_EXIT_MS, ready, systemReduced)
-                            motion.exit(exitMs) {
-                                dialog.dismiss()
+                        if (motion.phase != PopupPhase.Exiting) {
+                            uiScope.launch {
+                                val exitMs = Motion.duration(Motion.POPUP_EXIT_MS, ready, systemReduced)
+                                motion.exit(exitMs) {
+                                    dialog.dismiss()
+                                }
                             }
                         }
                     }
