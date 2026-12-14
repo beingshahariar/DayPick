@@ -78,6 +78,8 @@ fun CalendarPopup(
     motion: PopupMotionController,
     backProgress: Float = 0f,
     showScrim: Boolean = true,
+    initialTaskEditor: Boolean = false,
+    onOpenTaskEditor: ((LocalDate) -> Unit)? = null,
     onRequestClose: () -> Unit
 ) {
     val options = LocalOptions.current
@@ -107,7 +109,7 @@ fun CalendarPopup(
     var touching by remember { mutableStateOf(false) }
     var interaction by remember { mutableIntStateOf(0) }
     var detailKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var taskEditor by rememberSaveable { mutableStateOf(false) }
+    var taskEditor by rememberSaveable { mutableStateOf(initialTaskEditor) }
 
     val plans by remember(app) { app.storage.observePlans() }.collectAsStateWithLifecycle(emptyList())
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -535,7 +537,9 @@ fun CalendarPopup(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         FilledTonalButton(onClick = { context.openCalendar(selected, add = true) }) { Text("+ Event") }
-                        FilledTonalButton(onClick = { taskEditor = true }) { Text("+ Task") }
+                        FilledTonalButton(onClick = {
+                            onOpenTaskEditor?.invoke(selected) ?: run { taskEditor = true }
+                        }) { Text("+ Task") }
                         FilledTonalButton(onClick = { context.openCalendar(selected) }) { Text("Calendar") }
                         TextButton(onClick = onRequestClose) { Text("Close") }
                     }

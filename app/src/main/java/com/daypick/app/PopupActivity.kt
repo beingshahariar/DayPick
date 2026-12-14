@@ -72,12 +72,19 @@ class PopupActivity : ComponentActivity() {
     }
 
     companion object {
-        fun intent(context: Context, date: LocalDate? = null, entry: String? = null, fromTile: Boolean = false) =
+        fun intent(
+            context: Context,
+            date: LocalDate? = null,
+            entry: String? = null,
+            fromTile: Boolean = false,
+            openTask: Boolean = false
+        ) =
             Intent(context, PopupActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
                 .putExtra("date", date?.toString())
                 .putExtra("entry", entry)
                 .putExtra("fromTile", fromTile)
+                .putExtra("openTask", openTask)
 
         fun reminderIntent(context: Context, alarmId: String, kind: String, entry: Entry) =
             Intent(context, PopupActivity::class.java)
@@ -128,6 +135,7 @@ private fun PopupHost(app: DayPick, intent: Intent, finish: () -> Unit) {
     var backProgress by remember { mutableFloatStateOf(0f) }
 
     val fromTile = intent.getBooleanExtra("fromTile", false)
+    val openTask = intent.getBooleanExtra("openTask", false)
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
     val windowInfo = LocalWindowInfo.current
@@ -217,6 +225,7 @@ private fun PopupHost(app: DayPick, intent: Intent, finish: () -> Unit) {
         motion = motion,
         backProgress = backProgress,
         showScrim = true,
+        initialTaskEditor = openTask,
         onRequestClose = requestExit
     )
 }
