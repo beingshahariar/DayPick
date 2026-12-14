@@ -1,3 +1,30 @@
+# Day Pick — Current project status
+
+## Published release: v1.0.9
+
+| Item | Status |
+| --- | --- |
+| Repository | [DayPick](https://github.com/beingshahariar/DayPick) — main branch |
+| Release | [v1.0.9](https://github.com/beingshahariar/DayPick/releases/tag/v1.0.9) · December 14, 2026 |
+| Release source | [4d04ccf](https://github.com/beingshahariar/DayPick/commit/4d04ccf42ba5390c66c08110fdc1b653f618e787) |
+| Package | `com.daypick.app` |
+| Version code | 33 |
+| Minimum Android | Android 16 (API 36) |
+| Unit tests and Android Lint | PASS in [release CI](https://github.com/beingshahariar/DayPick/actions/runs/49317837826) |
+| Signed APK build, signature verification and publication | PASS in the same CI |
+| Physical-device regression testing of v1.0.9 | Not verified in release CI |
+| Previous release | [v1.0.8](https://github.com/beingshahariar/DayPick/releases/tag/v1.0.8) retained |
+
+v1.0.9 restricts reminder-mode agenda content to the triggering occurrence, including preview entries, while retaining the full Quick Settings agenda. Two regression tests cover occurrence filtering and preview isolation. Release CI does not run physical-device instrumentation.
+
+[Download signed APK](https://github.com/beingshahariar/DayPick/releases/download/v1.0.9/DayPick-v1.0.9.apk) · [Changelog](CHANGELOG.md) · [Device checklist](DEVICE_TEST_CHECKLIST.md)
+
+## Historical assessment
+
+The original workspace assessment below is preserved as historical evidence. Its status, version numbers and pending items describe that earlier build, not the current release.
+
+---
+
 # Day Pick — Project Status
 
 **Assessment Date:** 2026-12-14  

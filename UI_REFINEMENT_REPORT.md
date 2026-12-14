@@ -1,5 +1,7 @@
 # Day Pick — UI Refinement Report
 
+> Historical development report. This is not the current v1.0.9 release assessment. See [current project status](PROJECT_STATUS.md).
+
 **Version:** 1.0.1 (`versionCode = 3`)  
 **Developer:** Shahariar Shakib (https://github.com/beingshahariar)  
 

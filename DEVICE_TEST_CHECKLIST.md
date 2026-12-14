@@ -1,16 +1,16 @@
 # Day Pick physical-device checklist
 
-Use Android 16 or a newer Android version. The audit build is Day Pick 1.0.0, package `com.daypick.app`. Begin with an empty test calendar if you want to create calendar events. The built-in test reminders and local tasks do not require editing your synced calendar.
+Use Android 16 or a newer Android version. Use the published release under test (currently v1.0.9), package `com.daypick.app`. Begin with an empty test calendar if you want to create calendar events. The built-in test reminders and local tasks do not require editing your synced calendar.
 
 ## Install and grant access
 
 | Step | What to do | Expected behavior |
 |---|---|---|
-| Install | Open [the local APK page](dist/index.html), copy the signed debug APK to the phone, and open it in Files. If upgrading, install over the existing Day Pick installation before opening it. | Android installs Day Pick. The launcher label is Day Pick and the calendar icon opens the Today dashboard. Existing Day Pick tasks and preferences survive an upgrade signed with the same key. |
+| Install | Download the [published signed APK](https://github.com/beingshahariar/DayPick/releases/latest), copy it to the phone if necessary, and open it in Files. If upgrading, install over the existing Day Pick installation before opening it. | Android installs Day Pick. The launcher label is Day Pick and the calendar icon opens the Today dashboard. Existing Day Pick tasks and preferences survive an upgrade signed with the same key. |
 | Calendar | Open Settings → Calendar sources. First deny calendar access and open the Calendar and popup. Return and grant access. Toggle a calendar off and on. | The app stays usable with denied access and still shows local tasks. Granting access adds the device calendars. A disabled source disappears from the agenda and its obsolete alarms are removed during reconciliation. |
 | Notifications | Open Settings → Notifications and grant Android notification access. Run **Test Reminder Now**. | A Day Pick test notification appears according to the channel and system settings. Denial leaves the app usable. |
 | Exact alarms | Under Notifications, open **Exact alarms** and enable **Allow setting alarms and reminders** if available. Schedule a 30-second test. Repeat with access disabled. | With access, the test is eligible for exact scheduling. Without it, Day Pick schedules an inexact reminder and Android can deliver it later. |
-| Floating reminders | Enable **Floating reminders**, grant overlay access, and test both Top and Bottom over the home screen and another app. Revoke access and repeat. | A permitted banner enters from the chosen edge. Touches outside the banner still reach the underlying app where Android permits them. Denied, revoked, or restricted overlay access falls back to a native notification when allowed. |
+| Floating reminders | Enable **Floating reminders**, grant overlay access, and test the popup over the home screen and another app. Revoke access and repeat. | A permitted popup enters from the bottom. Touches outside the banner still reach the underlying app where Android permits them. Denied, revoked, or restricted overlay access falls back to a native notification when allowed. |
 
 ## Check the Quick Settings tile and calendar sheet
 
@@ -19,8 +19,8 @@ Use Android 16 or a newer Android version. The audit build is Day Pick 1.0.0, pa
 | Add the tile | Settings → Shortcuts → **Add Quick Settings Tile**. If it is absent, expand Quick Settings, choose Edit, and add Day Pick manually. | The Day Pick tile uses a calendar icon and shows a next-event subtitle or an empty or access message. |
 | Tap and close | Tap the tile from Home and while another app is open. Tap rapidly, then close with Close, Android Back, and by touching outside when enabled. | The shade collapses into one Day Pick sheet. Closing returns you to the prior screen. |
 | Tile configuration | Long-press the tile. Lock the phone and try opening it from the shade if the device allows it. | Long press opens Day Pick settings. The device asks for unlock before the sheet opens over a locked screen. |
-| Navigate | Try Previous, Next, horizontal swipes, a date on the strip, and Today. Cross a month boundary, December 31, and February 29 in a leap year. Rotate while viewing a date. | The header and agenda agree with the selected date. Today returns to the current date. Rotation retains the selected date, pin, and expansion state. |
-| Agenda actions | Open an event’s details, use **+ Task**, and try **+ Event** and **Calendar** with a compatible calendar app installed. Expand from the handle and swipe downward. | The selected event opens, a local task saves, and compatible calendar actions hand off to the device calendar. The handle expands, collapses, or dismisses according to the settings and current sheet state. |
+| Navigate | Try Previous, Next, horizontal swipes, a date on the strip, and Today. Cross a month boundary, December 31, and February 29 in a leap year. Rotate while viewing a date. | The header and agenda agree with the selected date. Today returns to the current date. Check selection and pin retention after rotation. |
+| Agenda actions | Open an event’s details, use **+ Task**, and try **+ Event** and **Calendar** with a compatible calendar app installed. Swipe downward and reverse the drag before release. | The selected event opens, a local task saves, and compatible calendar actions hand off to the device calendar. A cancelled drag returns the popup to its resting position; an intentional downward swipe dismisses it. |
 | Larger UI | Increase Android font/display size, rotate, and repeat with Android animations disabled and with Day Pick reduced motion. | Check that all labels and actions remain reachable, the sheet remains dismissible, and no blank or stuck window is left behind. Record the device settings if anything clips. |
 
 ## Time the popup and reminders
@@ -29,8 +29,17 @@ Use Android 16 or a newer Android version. The audit build is Day Pick 1.0.0, pa
 2. Repeat a 5-second test while holding a finger on the sheet, scrolling the agenda, navigating dates, pinning, and switching apps. Expect direct interaction and backgrounding to pause or reset the timer. Pin keeps the sheet open until unpinned or closed.
 3. For timing evidence, use a screen recording with a stopwatch. Record the time from settled entrance to the first exit movement, and then from exit movement to window removal. Include battery mode, refresh rate, and system animation settings. Compare repeated measurements on the same device.
 4. In Settings → Notifications, run the **10**, **30**, and **60 second** tests. Use **Snooze**, **Dismiss**, and **View event**. Expect one snoozed copy per reminder action. Android controls native heads-up presentation and duration.
-5. With floating reminders enabled, swipe an overlay toward the screen edge it entered from. Trigger a second test while the first overlay is visible. Expect the first overlay to retain its window and the second to use the native fallback when notification access is available.
+5. With floating reminders enabled, swipe the popup downward. Trigger a second test while the first overlay is visible. Expect the first overlay to retain its window and the second to use the native fallback when notification access is available.
 6. Create a disposable calendar event and configure reminders such as 60, 30, and 5 minutes. Try changing its time and removing one reminder, then delete the event after testing. Expect the app to use the source offsets and suppress obsolete reminders.
+
+## Focused reminder and full-agenda regression (v1.0.9)
+
+- Create overlapping disposable timed events and an upcoming event. Open Quick Settings: all selected-day entries remain visible; only ongoing timed items receive the ongoing highlight.
+- Trigger advance, snoozed and exact start reminders. Each popup should show only its triggering occurrence, not unrelated ongoing events.
+- Open reminder and snooze previews with real ongoing events present. Only the sample reminder card should appear.
+- Verify the focused card is visible without scrolling past unrelated items; Snooze, Pin and Dismiss still act on the triggering item.
+- Check the unified date header, saved popup height, bottom coverage, gestures, timer reset and downward exit. Repeat with actual scheduled reminders.
+- Verify upcoming → ongoing → past transitions across start/end boundaries, overlapping events, other dates and midnight. Allow for the UI's periodic time refresh. Keep manual task completion distinct from elapsed scheduled time.
 
 ## Appearance, persistence, and reliability
 

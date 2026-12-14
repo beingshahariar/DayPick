@@ -1,5 +1,7 @@
 # Day Pick QA report
 
+> Historical development report. This is not the current v1.0.9 release assessment. See [current project status](PROJECT_STATUS.md).
+
 ## Initial defect inventory
 
 | ID | Severity | Expected behavior | Initial finding |

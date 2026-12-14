@@ -1,5 +1,7 @@
 # Day Pick v1.0.12 release-readiness audit
 
+> Historical development report. This is not the current v1.0.9 release assessment. See [current project status](PROJECT_STATUS.md).
+
 **Release decision · NOT READY for promotion.** The Quick Settings collapse is the first priority. Background alarm delivery worked for the nine unmodified provider cases exercised on the emulator, but the overlay can lose simultaneous reminders on screen-off. Local task reminders can also be suppressed by a calendar-only preference, and the backup flow rejects some records the editor can create.
 
 Audited commit `1c2d31130c011c3766ba885e64709069b2775d0d`, app version 1.0.12, version code 14, and package `com.daypick.app`. Runtime environment was the Android 16 API 36 x86_64 emulator on build `BE2A.250530.026.D1`. The production source was built from a detached checkout. The two tile controls and extra instrumentation ran exclusively in that checkout. The published production source, APK, and release history were left as published.
