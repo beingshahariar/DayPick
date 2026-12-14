@@ -79,6 +79,16 @@ data class ReminderPopupPayload(
 
 private const val REMINDER_AGENDA_WAIT_MS = 120L
 
+// Agenda mode shows the entire day; reminder mode shows only its own occurrence.
+internal fun popupAgendaForDate(
+    entries: List<Entry>,
+    day: LocalDate,
+    reminderEntryKey: String?,
+    zone: ZoneId = ZoneId.systemDefault()
+): List<Entry> = entries.filter { entry ->
+    entry.on(day, zone) && (reminderEntryKey == null || entry.key == reminderEntryKey)
+}
+
 sealed interface PopupMode {
     data object Agenda : PopupMode
     data class Reminder(val payload: ReminderPopupPayload) : PopupMode
@@ -195,20 +205,16 @@ fun CalendarPopup(
             snapshotFlow { motion.phase }.first { it != PopupPhase.Entering }
         }
         if (reminderEntry != null && !positioned) {
-            val focusIndex = merged.asSequence().filter { it.on(selected) }
-                .indexOfFirst { it.key == reminderEntry.key }
-            if (focusIndex > 0) {
-                // Apply the initial scroll in the same layout pass that adds the agenda.
-                list.requestScrollToItem(focusIndex)
-                positioned = true
-            }
+            // Reminder mode renders only the focused occurrence, always at index zero.
+            list.requestScrollToItem(0)
+            positioned = true
         }
         entries = merged
         loadedMonth = month
     }
 
-    val agenda = remember(loading, entries, selected) {
-        if (loading) emptyList() else entries.filter { it.on(selected) }
+    val agenda = remember(loading, entries, selected, reminderEntry?.key) {
+        if (loading) emptyList() else popupAgendaForDate(entries, selected, reminderEntry?.key)
     }
     val relevant = remember(selected, today, agenda, now, targetFocusKey) {
         if (targetFocusKey != null) agenda.firstOrNull { it.key == targetFocusKey }
@@ -517,8 +523,8 @@ fun CalendarPopup(
                 ) { agendaPage ->
                     val day = agendaPage.date
                     val dayLoading = !hasEntries(day)
-                    val dayAgenda = remember(dayLoading, entries, day) {
-                        if (dayLoading) emptyList() else entries.filter { it.on(day) }
+                    val dayAgenda = remember(dayLoading, entries, day, reminderEntry?.key) {
+                        if (dayLoading) emptyList() else popupAgendaForDate(entries, day, reminderEntry?.key)
                     }
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -544,7 +550,7 @@ fun CalendarPopup(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
-                                        "Nothing scheduled for this date.",
+                                        if (reminderPayload == null) "Nothing scheduled for this date." else "No reminder for this date.",
                                         Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant

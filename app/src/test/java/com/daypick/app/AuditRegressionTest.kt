@@ -17,6 +17,32 @@ class AuditRegressionTest {
     private fun event(key: String = "calendar:7", time: Instant = start, offsets: List<Int> = listOf(60, 30, 5)) =
         Entry(key, key, time, time.plusSeconds(3600), false, "", "Calendar", "", offsets, 7)
 
+    @Test fun reminderPopupShowsOnlyItsOwnOccurrenceWhileAgendaKeepsTheFullDay() {
+        val day = start.date(ZoneOffset.UTC)
+        val earlier = event("calendar:7:earlier", start.minusSeconds(900))
+        val target = event("calendar:7:target")
+        val other = event("calendar:8:other", start.plusSeconds(300)).copy(title = target.title)
+        val nextDay = event("calendar:7:next", start.plusSeconds(86400))
+        val entries = listOf(earlier, target, other, nextDay)
+
+        assertEquals(listOf(earlier, target, other),
+            popupAgendaForDate(entries, day, null, ZoneOffset.UTC))
+        assertEquals(listOf(target),
+            popupAgendaForDate(entries, day, target.key, ZoneOffset.UTC))
+        assertTrue(popupAgendaForDate(entries, day.plusDays(1), target.key, ZoneOffset.UTC).isEmpty())
+        assertEquals(listOf(nextDay),
+            popupAgendaForDate(entries, day.plusDays(1), null, ZoneOffset.UTC))
+        assertTrue(popupAgendaForDate(entries, day, "missing", ZoneOffset.UTC).isEmpty())
+    }
+
+    @Test fun reminderPreviewExcludesRealOngoingEntriesAndKeepsItsSyntheticEntry() {
+        val day = start.date(ZoneOffset.UTC)
+        val actual = event("calendar:7:real")
+        val preview = event("preview:snooze", start.plusSeconds(300)).copy(eventId = null)
+        assertEquals(listOf(preview),
+            popupAgendaForDate(listOf(actual, preview), day, preview.key, ZoneOffset.UTC))
+    }
+
     @Test fun automaticStartReminderUsesTheEventTimeWithoutDuplicatingAnExplicitOffset() {
         val calendar = event(offsets = listOf(30, 0))
         assertEquals(listOf(30, 5, 0), effectiveOffsets(calendar, advance5 = true, atStart = true))
