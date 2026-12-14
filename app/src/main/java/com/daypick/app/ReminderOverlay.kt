@@ -112,6 +112,7 @@ class ReminderOverlay(private val app: DayPick) {
                             initialDate = payload.entry.start.date(),
                             focusEntryKey = payload.entry.key,
                             motion = motion,
+                            entryDetailsInPopup = true,
                             showScrim = false,
                             onRequestClose = requestExit
                         )

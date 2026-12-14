@@ -212,6 +212,7 @@ class ScheduleTile : TileService() {
                             focusEntryKey = null,
                             motion = motion,
                             fromQuickSettings = true,
+                            entryDetailsInPopup = true,
                             showScrim = true,
                             onOpenTaskEditor = { date ->
                                 dialog.dismiss()

@@ -1,5 +1,6 @@
 package com.daypick.app
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -43,6 +44,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,6 +94,7 @@ fun CalendarPopup(
     motion: PopupMotionController,
     backProgress: Float = 0f,
     fromQuickSettings: Boolean = false,
+    entryDetailsInPopup: Boolean = false,
     showScrim: Boolean = true,
     initialTaskEditor: Boolean = false,
     onOpenTaskEditor: ((LocalDate) -> Unit)? = null,
@@ -219,6 +222,11 @@ fun CalendarPopup(
         } else null
     }
     val selectedEntry = remember(entries, detailKey) { entries.firstOrNull { it.key == detailKey } }
+    val showDetailsInPopup = entryDetailsInPopup && selectedEntry != null
+    val closeDetails: () -> Unit = {
+        detailKey = null
+        interaction++
+    }
 
     LaunchedEffect(loading, relevant?.key, targetFocusKey) {
         if (!loading && !positioned) {
@@ -306,6 +314,7 @@ fun CalendarPopup(
                 .widthIn(max = 680.dp)
                 .fillMaxWidth()
                 .height(sheetHeight)
+                .semantics { if (showDetailsInPopup) hideFromAccessibility() }
                 .then(
                     if (coordinatedEntrance) Modifier.onGloballyPositioned { sheetLaidOut = true }
                     else Modifier
@@ -622,7 +631,8 @@ fun CalendarPopup(
         }
     }
 
-    OpenEntry(selectedEntry) { detailKey = null }
+    if (showDetailsInPopup && fromQuickSettings) BackHandler(onBack = closeDetails)
+    OpenEntry(selectedEntry, inPopup = entryDetailsInPopup, close = closeDetails)
     if (taskEditor) {
         PlanEditor(false, null, selected, { taskEditor = false }) { plan ->
             scope.launch {

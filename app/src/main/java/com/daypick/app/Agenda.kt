@@ -21,9 +21,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -171,11 +174,12 @@ internal fun CalendarSourceText(entry: Entry, color: Color) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun EntryDetails(entry: Entry, close: () -> Unit) {
+fun EntryDetails(entry: Entry, inPopup: Boolean = false, close: () -> Unit) {
     val context = LocalContext.current
     val options = LocalOptions.current
-    AlertDialog(onDismissRequest = close, title = { Text(entry.title) }, text = {
+    val detailText: @Composable () -> Unit = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(entry.start.date().format(DateTimeFormatter.ofPattern("EEEE, MMMM d, uuuu")))
             Text(entry.time(options["clock"], android.text.format.DateFormat.is24HourFormat(context)))
@@ -198,10 +202,63 @@ fun EntryDetails(entry: Entry, close: () -> Unit) {
             })
             if (entry.notes.isNotBlank()) Text(entry.notes)
         }
-    }, confirmButton = { TextButton(onClick = close) { Text("Done") } },
-        dismissButton = if (entry.eventId != null) {
-            { TextButton(onClick = { context.openCalendar(entry.start.date(), entry) }) { Text("Open in Calendar") } }
-        } else null)
+    }
+    val done: @Composable () -> Unit = { TextButton(onClick = close) { Text("Done") } }
+    val openCalendar: (@Composable () -> Unit)? = if (entry.eventId != null) {
+        { TextButton(onClick = { context.openCalendar(entry.start.date(), entry) }) { Text("Open in Calendar") } }
+    } else null
+
+    if (inPopup) {
+        // A tile dialog or reminder overlay cannot host another application window.
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.32f))
+                    .clickable(
+                        interactionSource = null,
+                        indication = null,
+                        onClickLabel = "Close item details",
+                        onClick = close
+                    )
+            )
+            Surface(
+                modifier = Modifier.safeDrawingPadding()
+                    .padding(24.dp)
+                    .widthIn(max = 560.dp)
+                    .fillMaxWidth()
+                    .semantics { paneTitle = "Item details" }
+                    .pointerInput(Unit) {
+                        // Block the backdrop without consuming the content's scroll or click gestures.
+                        awaitPointerEventScope { while (true) awaitPointerEvent() }
+                    },
+                shape = AlertDialogDefaults.shape,
+                color = AlertDialogDefaults.containerColor,
+                contentColor = AlertDialogDefaults.textContentColor
+            ) {
+                Column(Modifier.padding(24.dp)) {
+                    Text(entry.title, style = MaterialTheme.typography.headlineSmall,
+                        color = AlertDialogDefaults.titleContentColor)
+                    Spacer(Modifier.height(16.dp))
+                    Box(Modifier.weight(1f, fill = false)) {
+                        ProvideTextStyle(MaterialTheme.typography.bodyMedium, detailText)
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                        openCalendar?.invoke()
+                        done()
+                    }
+                }
+            }
+        }
+    } else {
+        AlertDialog(
+            onDismissRequest = close,
+            title = { Text(entry.title) },
+            text = detailText,
+            confirmButton = done,
+            dismissButton = openCalendar
+        )
+    }
 }
 
 @Composable
@@ -227,7 +284,7 @@ fun rememberNow(): Instant {
 }
 
 @Composable
-fun OpenEntry(entry: Entry?, close: () -> Unit) {
-    if (entry != null) EntryDetails(entry, close)
+fun OpenEntry(entry: Entry?, inPopup: Boolean = false, close: () -> Unit) {
+    if (entry != null) EntryDetails(entry, inPopup, close)
 }
 
