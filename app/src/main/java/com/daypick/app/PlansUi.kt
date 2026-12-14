@@ -139,7 +139,8 @@ fun PlanEditor(routine: Boolean, existing: Plan?, initial: LocalDate, close: () 
     var showRepeatDialog by remember { mutableStateOf(false) }
 
     fun pickDate(current: LocalDate, onPick: (LocalDate) -> Unit) {
-        DatePickerDialog(context, { _, y, m, d -> onPick(LocalDate.of(y, m + 1, d)) }, current.year, current.monthValue - 1, current.dayOfMonth).show()
+        val pickerContext = if (context is android.app.Activity) context else android.view.ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert)
+        DatePickerDialog(pickerContext, { _, y, m, d -> onPick(LocalDate.of(y, m + 1, d)) }, current.year, current.monthValue - 1, current.dayOfMonth).show()
     }
 
     val isRepeating = routine || repeatRule != "NONE"

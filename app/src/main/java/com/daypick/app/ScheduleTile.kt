@@ -1,16 +1,34 @@
 package com.daypick.app
 
-import android.app.PendingIntent
+import android.app.Dialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.database.ContentObserver
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Handler
 import android.os.Looper
 import android.provider.CalendarContract
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import android.view.WindowManager
+import androidx.activity.ComponentDialog
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.BackHandler
+import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
@@ -22,6 +40,8 @@ class ScheduleTile : TileService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var refresh: Job? = null
     private var watching = false
+    private var activeDialog: Dialog? = null
+
     private val clock = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = update()
     }
@@ -99,20 +119,116 @@ class ScheduleTile : TileService() {
 
     override fun onClick() {
         super.onClick()
-        val open = Runnable {
-            startActivityAndCollapse(
-                PendingIntent.getActivity(
-                    this,
-                    0,
-                    PopupActivity.intent(this, fromTile = true),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-                )
-            )
-        }
+        val open = Runnable { showPopupDialog() }
         if (isLocked) unlockAndRun(open) else open.run()
     }
 
+    private fun showPopupDialog() {
+        activeDialog?.dismiss()
+        val app = application as DayPick
+        app.refreshOnOpen()
+
+        val viewModelStore = ViewModelStore()
+        val storeOwner = object : ViewModelStoreOwner {
+            override val viewModelStore: ViewModelStore = viewModelStore
+        }
+        val dialog = ComponentDialog(this, android.R.style.Theme_Translucent_NoTitleBar)
+        val window = dialog.window
+        window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND or WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            setBackgroundBlurRadius(0)
+            attributes = attributes.apply {
+                width = WindowManager.LayoutParams.MATCH_PARENT
+                height = WindowManager.LayoutParams.MATCH_PARENT
+                blurBehindRadius = 0
+                dimAmount = 0f
+            }
+            WindowCompat.setDecorFitsSystemWindows(this, false)
+            decorView.setViewTreeLifecycleOwner(dialog)
+            decorView.setViewTreeSavedStateRegistryOwner(dialog)
+            decorView.setViewTreeViewModelStoreOwner(storeOwner)
+            decorView.setViewTreeOnBackPressedDispatcherOwner(dialog)
+        }
+
+        var onBackRequested: (() -> Unit)? = null
+        dialog.onBackPressedDispatcher.addCallback(dialog, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                onBackRequested?.invoke() ?: dialog.dismiss()
+            }
+        })
+
+        val composeView = ComposeView(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setViewTreeLifecycleOwner(dialog)
+            setViewTreeSavedStateRegistryOwner(dialog)
+            setViewTreeViewModelStoreOwner(storeOwner)
+            setViewTreeOnBackPressedDispatcherOwner(dialog)
+            setContent {
+                val options by app.options.state.collectAsStateWithLifecycle<Options?>(null)
+                options?.let { ready ->
+                    val context = LocalContext.current
+                    val systemReduced = remember(context) { Motion.isSystemReduced(context) }
+                    val motion = remember { PopupMotionController() }
+                    val uiScope = rememberCoroutineScope()
+
+                    val requestExit: () -> Unit = {
+                        uiScope.launch {
+                            val exitMs = Motion.duration(Motion.POPUP_EXIT_MS, ready, systemReduced)
+                            motion.exit(exitMs) {
+                                dialog.dismiss()
+                            }
+                        }
+                    }
+                    SideEffect { onBackRequested = requestExit }
+
+                    LaunchedEffect(Unit) {
+                        withFrameNanos { }
+                        delay(Motion.QS_POST_COLLAPSE_DELAY_MS)
+                        val enterMs = Motion.duration(Motion.QS_POPUP_ENTER_MS, ready, systemReduced)
+                        motion.enter(enterMs)
+                    }
+
+                    BackHandler(onBack = requestExit)
+
+                    DayTheme(ready) {
+                        CalendarPopup(
+                            app = app,
+                            mode = PopupMode.Agenda,
+                            initialDate = null,
+                            focusEntryKey = null,
+                            motion = motion,
+                            showScrim = true,
+                            onRequestClose = requestExit
+                        )
+                    }
+                }
+            }
+        }
+
+        dialog.setContentView(composeView)
+        dialog.setOnDismissListener {
+            viewModelStore.clear()
+            if (activeDialog === dialog) activeDialog = null
+        }
+        activeDialog = dialog
+        runCatching { showDialog(dialog) }.onFailure {
+            dialog.dismiss()
+            startActivityAndCollapse(
+                android.app.PendingIntent.getActivity(
+                    this,
+                    0,
+                    PopupActivity.intent(this, fromTile = true),
+                    android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                )
+            )
+        }
+    }
+
     override fun onDestroy() {
+        activeDialog?.dismiss()
+        activeDialog = null
         stopWatching()
         scope.cancel()
         super.onDestroy()
