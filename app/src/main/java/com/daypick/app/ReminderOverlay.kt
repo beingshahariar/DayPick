@@ -105,12 +105,6 @@ class ReminderOverlay(private val app: DayPick) {
                         }
                     }
 
-                    androidx.compose.runtime.LaunchedEffect(payload.alarmId) {
-                        androidx.compose.runtime.withFrameNanos { }
-                        val enterMs = Motion.duration(Motion.POPUP_ENTER_MS, ready, systemReduced)
-                        motion.enter(enterMs)
-                    }
-
                     DayTheme(ready) {
                         CalendarPopup(
                             app = app,

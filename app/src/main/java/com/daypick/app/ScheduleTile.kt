@@ -202,13 +202,6 @@ class ScheduleTile : TileService() {
                     }
                     SideEffect { onBackRequested = { requestExit(null) } }
 
-                    LaunchedEffect(Unit) {
-                        withFrameNanos { }
-                        delay(Motion.QS_POST_COLLAPSE_DELAY_MS)
-                        val enterMs = Motion.duration(Motion.QS_POPUP_ENTER_MS, ready, systemReduced)
-                        motion.enter(enterMs)
-                    }
-
                     BackHandler { requestExit(null) }
 
                     DayTheme(ready) {
@@ -218,6 +211,7 @@ class ScheduleTile : TileService() {
                             initialDate = null,
                             focusEntryKey = null,
                             motion = motion,
+                            fromQuickSettings = true,
                             showScrim = true,
                             onOpenTaskEditor = { date ->
                                 dialog.dismiss()

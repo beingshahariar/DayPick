@@ -12,16 +12,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.compose.currentStateAsState
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.LocalDate
 
@@ -136,9 +129,8 @@ private fun PopupHost(app: DayPick, intent: Intent, finish: () -> Unit) {
 
     val fromTile = intent.getBooleanExtra("fromTile", false)
     val openTask = intent.getBooleanExtra("openTask", false)
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
-    val windowInfo = LocalWindowInfo.current
+    val isReminder = intent.getStringExtra("mode") == "reminder"
+    val entryKey = intent.getStringExtra("entry")
 
     val requestExit: ((() -> Unit)?) -> Unit = { afterExit ->
         val exitMs = Motion.duration(Motion.POPUP_EXIT_MS, options, systemReduced)
@@ -149,16 +141,7 @@ private fun PopupHost(app: DayPick, intent: Intent, finish: () -> Unit) {
     }
 
     LaunchedEffect(Unit) {
-        if (fromTile) {
-            snapshotFlow { lifecycleState }.first { it == Lifecycle.State.RESUMED }
-            withTimeoutOrNull(450L) {
-                snapshotFlow { windowInfo.isWindowFocused }.first { it }
-            }
-            withFrameNanos { }
-            delay(Motion.QS_POST_COLLAPSE_DELAY_MS)
-            val enterMs = Motion.duration(Motion.QS_POPUP_ENTER_MS, options, systemReduced)
-            motion.enter(enterMs)
-        } else {
+        if (!fromTile && (!isReminder || entryKey == null)) {
             val enterMs = Motion.duration(Motion.POPUP_ENTER_MS, options, systemReduced)
             motion.enter(enterMs)
         }
@@ -173,11 +156,9 @@ private fun PopupHost(app: DayPick, intent: Intent, finish: () -> Unit) {
         }
     }
 
-    val isReminder = intent.getStringExtra("mode") == "reminder"
     val isPreview = intent.getBooleanExtra("preview", false)
     val alarmId = intent.getStringExtra("alarmId").orEmpty()
     val kind = intent.getStringExtra("reminderKind") ?: "event"
-    val entryKey = intent.getStringExtra("entry")
     val initialDate = intent.getStringExtra("date")?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
 
     val mode: PopupMode = if (isReminder && entryKey != null) {
@@ -223,6 +204,7 @@ private fun PopupHost(app: DayPick, intent: Intent, finish: () -> Unit) {
         focusEntryKey = entryKey,
         motion = motion,
         backProgress = backProgress,
+        fromQuickSettings = fromTile,
         showScrim = true,
         initialTaskEditor = openTask,
         onRequestClose = requestExit

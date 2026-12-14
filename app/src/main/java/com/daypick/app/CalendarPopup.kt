@@ -36,8 +36,10 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -50,9 +52,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -70,6 +75,8 @@ data class ReminderPopupPayload(
     val onView: (() -> Unit)? = null
 )
 
+private const val REMINDER_AGENDA_WAIT_MS = 120L
+
 sealed interface PopupMode {
     data object Agenda : PopupMode
     data class Reminder(val payload: ReminderPopupPayload) : PopupMode
@@ -84,6 +91,7 @@ fun CalendarPopup(
     focusEntryKey: String?,
     motion: PopupMotionController,
     backProgress: Float = 0f,
+    fromQuickSettings: Boolean = false,
     showScrim: Boolean = true,
     initialTaskEditor: Boolean = false,
     onOpenTaskEditor: ((LocalDate) -> Unit)? = null,
@@ -105,6 +113,7 @@ fun CalendarPopup(
 
     val reminderPayload = (mode as? PopupMode.Reminder)?.payload
     val reminderEntry = reminderPayload?.entry
+    val coordinatedEntrance = fromQuickSettings || reminderEntry != null
     val requestedDate = reminderEntry?.start?.date() ?: initialDate
     val targetFocusKey = reminderEntry?.key ?: focusEntryKey
 
@@ -139,12 +148,48 @@ fun CalendarPopup(
     } == true
 
     val loading = !hasEntries(selected)
+    var sheetLaidOut by remember(motion) { mutableStateOf(false) }
+    val agendaReady by rememberUpdatedState(!loading)
+    if (coordinatedEntrance) {
+        val windowInfo = LocalWindowInfo.current
+        LaunchedEffect(motion) {
+            snapshotFlow { sheetLaidOut }.first { it }
+            if (fromQuickSettings) {
+                snapshotFlow { lifecycle }.first { it == Lifecycle.State.RESUMED }
+                coroutineScope {
+                    // The shade still owns focus while it starts to collapse.
+                    val collapseDelay = launch { delay(Motion.QS_POST_COLLAPSE_DELAY_MS) }
+                    withTimeoutOrNull(450L) {
+                        snapshotFlow { windowInfo.isWindowFocused }.first { it }
+                    }
+                    collapseDelay.join()
+                }
+            }
+            val baseEnterMs = if (fromQuickSettings) Motion.QS_POPUP_ENTER_MS else Motion.POPUP_ENTER_MS
+            val enterMs = Motion.duration(baseEnterMs, options, systemReduced)
+            if (enterMs > 0) {
+                if (!fromQuickSettings) {
+                    withTimeoutOrNull(REMINDER_AGENDA_WAIT_MS) {
+                        snapshotFlow { agendaReady }.first { it }
+                    }
+                }
+                // Give the prepared agenda a layout pass before moving the sheet.
+                withFrameNanos { }
+            }
+            motion.enter(enterMs)
+        }
+    }
+
     LaunchedEffect(month, options, revision, plans, reminderEntry) {
         val loaded = app.schedule.entries(month.minusDays(14), month.plusMonths(1).plusDays(14), options)
         val merged = if (reminderEntry != null && loaded.none { it.key == reminderEntry.key }) {
             orderedEntries(loaded + reminderEntry)
         } else {
             loaded
+        }
+        if (coordinatedEntrance && motion.phase == PopupPhase.Entering) {
+            // A slow provider can update the agenda after the sheet settles.
+            snapshotFlow { motion.phase }.first { it != PopupPhase.Entering }
         }
         if (reminderEntry != null && !positioned) {
             val focusIndex = merged.asSequence().filter { it.on(selected) }
@@ -261,6 +306,10 @@ fun CalendarPopup(
                 .widthIn(max = 680.dp)
                 .fillMaxWidth()
                 .height(sheetHeight)
+                .then(
+                    if (coordinatedEntrance) Modifier.onGloballyPositioned { sheetLaidOut = true }
+                    else Modifier
+                )
                 .testTag(if (motion.phase == PopupPhase.Visible && !loading) "dayPickPopupReady" else "dayPickPopup")
                 // Pointer coordinates stay in the stationary parent space as the sheet translates.
                 .pointerInput(swipe, dismissDistancePx, dismissVelocityPx) {
