@@ -96,7 +96,7 @@ fun CalendarPopup(
 
     var selected by rememberSaveable(targetInitialDate) { mutableStateOf(targetInitialDate) }
     var slideDirection by remember { mutableIntStateOf(1) }
-    var entries by remember { mutableStateOf(listOfNotNull(reminderEntry)) }
+    var entries by remember { mutableStateOf(emptyList<Entry>()) }
     var positioned by rememberSaveable(targetFocusKey) { mutableStateOf(false) }
     val revision = rememberCalendarRevision(app)
     var loadedMonth by remember { mutableStateOf<LocalDate?>(null) }
@@ -126,6 +126,15 @@ fun CalendarPopup(
         } else {
             loaded
         }
+        if (reminderEntry != null && !positioned) {
+            val focusIndex = merged.asSequence().filter { it.on(selected) }
+                .indexOfFirst { it.key == reminderEntry.key }
+            if (focusIndex > 0) {
+                // Apply the initial scroll in the same layout pass that adds the agenda.
+                list.requestScrollToItem(focusIndex)
+                positioned = true
+            }
+        }
         entries = merged
         loadedMonth = month
     }
@@ -147,7 +156,7 @@ fun CalendarPopup(
     val selectedEntry = remember(entries, detailKey) { entries.firstOrNull { it.key == detailKey } }
 
     LaunchedEffect(loading, relevant?.key, targetFocusKey) {
-        if (reminderPayload == null && !loading && !positioned) {
+        if (!loading && !positioned) {
             positioned = true
             val keyToShow = targetFocusKey ?: relevant?.key
             val index = agenda.indexOfFirst { it.key == keyToShow }
@@ -430,9 +439,6 @@ fun CalendarPopup(
                     label = "Popup agenda date"
                 ) { day ->
                     val dayAgenda = if (loading) emptyList() else entries.filter { it.on(day) }
-                    val highlighted = reminderEntry?.takeIf { it.on(day) }?.let { initial ->
-                        dayAgenda.firstOrNull { it.key == initial.key } ?: initial
-                    }
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().pointerInput(day, options) {
                             var movement = 0f
@@ -448,18 +454,15 @@ fun CalendarPopup(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         contentPadding = PaddingValues(bottom = 6.dp)
                     ) {
-                        if (highlighted != null) {
-                            // Keep the delivered card in the same position when the agenda arrives.
-                            item(key = highlighted.key) {
-                                ReminderHighlightCard(
-                                    entry = highlighted,
-                                    kind = checkNotNull(reminderPayload).kind,
-                                    now = now,
-                                    onClick = { detailKey = highlighted.key }
-                                )
+                        if (loading) {
+                            val pending = reminderPayload?.takeIf { it.entry.on(day) }
+                            item {
+                                if (pending == null) {
+                                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                                } else {
+                                    ReminderHighlightCard(pending.entry, pending.kind, now)
+                                }
                             }
-                        } else if (loading) {
-                            item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                         } else if (dayAgenda.isEmpty()) {
                             item {
                                 Surface(
@@ -477,17 +480,26 @@ fun CalendarPopup(
                             }
                         }
 
-                        items(dayAgenda.filterNot { it.key == highlighted?.key }, key = { it.key }) { entry ->
-                            EntryCard(
-                                entry = entry,
-                                now = now,
-                                open = { detailKey = entry.key },
-                                compact = true,
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = tween(Motion.duration(150, options, systemReduced)),
-                                    fadeOutSpec = tween(Motion.duration(150, options, systemReduced))
+                        items(dayAgenda, key = { it.key }) { entry ->
+                            if (reminderPayload != null && entry.key == reminderEntry?.key) {
+                                ReminderHighlightCard(
+                                    entry = entry,
+                                    kind = reminderPayload.kind,
+                                    now = now,
+                                    onClick = { detailKey = entry.key }
                                 )
-                            )
+                            } else {
+                                EntryCard(
+                                    entry = entry,
+                                    now = now,
+                                    open = { detailKey = entry.key },
+                                    compact = true,
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = tween(Motion.duration(150, options, systemReduced)),
+                                        fadeOutSpec = tween(Motion.duration(150, options, systemReduced))
+                                    )
+                                )
+                            }
                         }
 
                         if (nextDateEntry != null && day == today) {
@@ -617,17 +629,11 @@ private fun PinButton(pinned: Boolean, onToggle: () -> Unit, tonal: Boolean = fa
 }
 
 @Composable
-private fun ReminderHighlightCard(entry: Entry, kind: String, now: Instant, onClick: () -> Unit) {
+private fun ReminderHighlightCard(entry: Entry, kind: String, now: Instant, onClick: (() -> Unit)? = null) {
     val options = LocalOptions.current
     val context = LocalContext.current
     val statusText = reminderStatusLabel(kind, now, entry.start, entry.end)
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary
-    ) {
+    val content: @Composable () -> Unit = {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 statusText,
@@ -657,5 +663,14 @@ private fun ReminderHighlightCard(entry: Entry, kind: String, now: Instant, onCl
             }
             CalendarSourceText(entry, MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.74f))
         }
+    }
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.large
+    if (onClick != null) {
+        Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = shape,
+            color = colors.primary, contentColor = colors.onPrimary, content = content)
+    } else {
+        Surface(modifier = Modifier.fillMaxWidth(), shape = shape,
+            color = colors.primary, contentColor = colors.onPrimary, content = content)
     }
 }
