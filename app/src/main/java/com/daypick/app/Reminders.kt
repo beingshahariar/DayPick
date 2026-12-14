@@ -209,7 +209,8 @@ class Reminders(private val app: DayPick) : ReminderScheduling {
             now = now.toEpochMilli(),
             calendarUnavailable = device == null,
             followCalendar = followCalendar,
-            advance5 = advance5
+            advance5 = advance5,
+            atStart = options.enabled("atStart")
         )
         for (old in plan.cancel) {
             if (!old.delivered) disarm(old.id)
@@ -281,7 +282,7 @@ class Reminders(private val app: DayPick) : ReminderScheduling {
         }
         val followCalendar = options.enabled("followCalendar")
         val advance5 = options.enabled("advance5")
-        if (entry == null || !eligible(record, entry, now, followCalendar, advance5)) {
+        if (entry == null || !eligible(record, entry, now, followCalendar, advance5, options.enabled("atStart"))) {
             storage.removeAlarm(id)
             return@withLock
         }

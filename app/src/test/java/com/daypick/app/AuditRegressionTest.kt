@@ -17,6 +17,20 @@ class AuditRegressionTest {
     private fun event(key: String = "calendar:7", time: Instant = start, offsets: List<Int> = listOf(60, 30, 5)) =
         Entry(key, key, time, time.plusSeconds(3600), false, "", "Calendar", "", offsets, 7)
 
+    @Test fun automaticStartReminderUsesTheEventTimeWithoutDuplicatingAnExplicitOffset() {
+        val calendar = event(offsets = listOf(30, 0))
+        assertEquals(listOf(30, 5, 0), effectiveOffsets(calendar, advance5 = true, atStart = true))
+        assertEquals(listOf(0), effectiveOffsets(calendar, followCalendar = false, atStart = true))
+        assertTrue(records(calendar.copy(allDay = true, offsets = emptyList()), atStart = true).isEmpty())
+        val local = calendar.copy(key = "local:7:2026-12-14", eventId = null, offsets = listOf(5, 0))
+        assertEquals(listOf(5, 0), effectiveOffsets(local, followCalendar = false, atStart = true))
+        val unconfigured = calendar.copy(offsets = emptyList())
+        val atStart = records(unconfigured, atStart = true).single()
+        assertEquals(start.toEpochMilli(), atStart.due)
+        assertFalse(eligible(atStart, unconfigured, atStart.due))
+        assertTrue(eligible(atStart, unconfigured, atStart.due, atStart = true))
+    }
+
     @Test fun deliveredOffsetsDoNotOccupyThePendingBudget() {
         val entry = event()
         val alarms = records(entry)

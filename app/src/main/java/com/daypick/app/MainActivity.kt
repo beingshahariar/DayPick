@@ -81,7 +81,9 @@ class DashboardModel(private val app: DayPick) : ViewModel() {
     fun remove(plan: Plan) = viewModelScope.launch { app.storage.remove(plan); app.refresh() }
     fun option(key: String, value: String) = viewModelScope.launch {
         app.options.set(key, value)
-        if (key.startsWith("calendar.")) app.refresh()
+        if (key.startsWith("calendar.") || key in setOf("followCalendar", "advance5", "atStart")) {
+            app.refresh()
+        }
     }
 }
 

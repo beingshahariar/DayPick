@@ -38,7 +38,7 @@ data class Options(val values: Map<String, String> = emptyMap()) {
     fun enabled(key: String): Boolean = values[key]?.toBooleanStrictOrNull()
         ?: (key in listOf(
             "dynamic", "auto", "swipe", "outside", "haptic", "sound", "vibrate", "private",
-            "advance5", "followCalendar", "autoClearTest"
+            "advance5", "atStart", "followCalendar", "autoClearTest"
         ))
     fun number(key: String): Int = get(key).toIntOrNull() ?: when (key) {
         "popupHeight" -> 50

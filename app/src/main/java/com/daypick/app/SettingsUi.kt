@@ -247,13 +247,19 @@ fun SettingsScreen(app: DayPick, initialCalendars: Boolean = false, set: (String
                         "Follow original calendar reminders",
                         "Schedule every supported alert offset from Android Calendar",
                         "followCalendar",
-                        { key, value -> set(key, value); app.refresh() }
+                        set
                     )
                     Toggle(
                         "5-minute advance reminder",
                         "Automatically add a reminder 5 minutes before every eligible timed item",
                         "advance5",
-                        { key, value -> set(key, value); app.refresh() }
+                        set
+                    )
+                    Toggle(
+                        "Reminder at event start",
+                        "Automatically remind me when a timed event, task or routine begins",
+                        "atStart",
+                        set
                     )
                     Choice("Reminder popup duration", "alert", listOf("3", "4", "5", "10", "15", "30", "Manual"), set) {
                         if (it == "Manual") it else "$it s"

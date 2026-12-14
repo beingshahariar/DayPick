@@ -16,12 +16,19 @@ internal data class AlarmPlan(
 internal fun effectiveOffsets(
     entry: Entry,
     followCalendar: Boolean = true,
-    advance5: Boolean = false
+    advance5: Boolean = false,
+    atStart: Boolean = false
 ): List<Int> {
-    val base = if (followCalendar) entry.offsets else emptyList()
-    val withAdvance = if (advance5 && !entry.allDay) base + 5 else base
-    return withAdvance.distinct().sortedDescending()
+    val base = configuredOffsets(entry, followCalendar)
+    val automatic = if (entry.allDay) emptyList() else buildList {
+        if (advance5) add(5)
+        if (atStart) add(0)
+    }
+    return (base + automatic).distinct().sortedDescending()
 }
+
+private fun configuredOffsets(entry: Entry, followCalendar: Boolean) =
+    if (followCalendar || entry.eventId == null) entry.offsets else emptyList()
 
 internal fun planAlarms(
     entries: List<Entry>,
@@ -30,20 +37,21 @@ internal fun planAlarms(
     capacity: Int = 350,
     calendarUnavailable: Boolean = false,
     followCalendar: Boolean = true,
-    advance5: Boolean = false
+    advance5: Boolean = false,
+    atStart: Boolean = false
 ): AlarmPlan {
     val saved = existing.associateBy { it.id }
     val byEntry = entries.associateBy { it.key }
     val current = entries.flatMap { entry ->
-        records(entry, followCalendar, advance5).filter { record ->
+        records(entry, followCalendar, advance5, atStart).filter { record ->
             val old = saved[record.id]
-            old?.delivered != true && (record.due >= now || old != null && eligible(record, entry, now, followCalendar, advance5))
+            old?.delivered != true && (record.due >= now || old != null && eligible(record, entry, now, followCalendar, advance5, atStart))
         }
     }
     val retained = existing.filter {
         !it.delivered && (when {
             calendarUnavailable && it.entryKey.startsWith("calendar:") -> it.due >= now - LateSnooze
-            it.kind == "snooze" || it.kind == "test" -> eligible(it, byEntry[it.entryKey], now, followCalendar, advance5)
+            it.kind == "snooze" || it.kind == "test" -> eligible(it, byEntry[it.entryKey], now, followCalendar, advance5, atStart)
             else -> false
         })
     }
@@ -66,13 +74,14 @@ internal fun eligible(
     entry: Entry?,
     now: Long,
     followCalendar: Boolean = true,
-    advance5: Boolean = false
+    advance5: Boolean = false,
+    atStart: Boolean = false
 ): Boolean {
     if (record.kind == "test") return now <= record.due + LateReminder
     if (entry?.key != record.entryKey || entry.start.toEpochMilli() != record.start) return false
     return when (record.kind) {
         "snooze" -> now <= record.due + LateSnooze
-        else -> records(entry, followCalendar, advance5).any { it.id == record.id } &&
+        else -> records(entry, followCalendar, advance5, atStart).any { it.id == record.id } &&
             (now < entry.end.toEpochMilli() || now <= record.due + LateReminder)
     }
 }
@@ -91,16 +100,18 @@ internal fun registrationFor(record: AlarmRecord, exact: Boolean) = AlarmRegistr
 fun records(
     entry: Entry,
     followCalendar: Boolean = true,
-    advance5: Boolean = false
+    advance5: Boolean = false,
+    atStart: Boolean = false
 ): List<AlarmRecord> {
     if (entry.allDay && entry.eventId == null && entry.reminderAnchor == null) {
         return emptyList()
     }
     val start = entry.start.toEpochMilli()
     val anchor = (entry.reminderAnchor ?: entry.start).toEpochMilli()
-    return effectiveOffsets(entry, followCalendar, advance5).map { offset ->
+    val configured = configuredOffsets(entry, followCalendar)
+    return effectiveOffsets(entry, followCalendar, advance5, atStart).map { offset ->
         val due = anchor - offset * 60_000L
-        val kind = if (offset == 5 && (!followCalendar || offset !in entry.offsets)) "advance5" else "event"
+        val kind = if (offset == 5 && offset !in configured) "advance5" else "event"
         AlarmRecord("${entry.key}:$offset:$due", entry.key, start, due, kind)
     }
 }
