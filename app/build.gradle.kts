@@ -27,7 +27,13 @@ android {
             }
         }
     }
-    buildTypes { release { signingConfig = signingConfigs.findByName("production") } }
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".shadeqa"
+            versionNameSuffix = "-shade-qa"
+        }
+        release { signingConfig = signingConfigs.findByName("production") }
+    }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -1,4 +1,5 @@
 <resources>
+    <string name="app_name">Day Pick Shade QA</string>
     <string name="day_pick_dialog_experiment">Day Pick Dialog Test</string>
     <string name="day_pick_transition_audit">Day Pick Transition Audit</string>
 </resources>
