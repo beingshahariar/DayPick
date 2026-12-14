@@ -52,6 +52,7 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.abs
 
 data class ReminderPopupPayload(
@@ -327,7 +328,7 @@ fun CalendarPopup(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(26.dp)
+                        .height(20.dp)
                         .semantics {
                         if (swipeEnabled) contentDescription = "Swipe down to dismiss schedule"
                     },
@@ -368,22 +369,22 @@ fun CalendarPopup(
                             ) { day ->
                                 Text(
                                     day.dayOfMonth.toString(),
-                                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                                    style = MaterialTheme.typography.headlineMedium,
+                                    Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
+                                    style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                         }
                         Text(
                             selected.format(DateTimeFormatter.ofPattern("EEEE, MMMM uuuu")),
-                            Modifier.padding(top = 2.dp),
+                            Modifier.padding(top = 1.dp),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
 
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
                 DateStrip(selected, today, entries, change) { stripScrolling = it }
 
                 Row(
@@ -391,10 +392,15 @@ fun CalendarPopup(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val agendaLabel = if (selected == today) {
+                        "Today"
+                    } else {
+                        selected.format(DateTimeFormatter.ofPattern("d MMMM", Locale.getDefault()))
+                    }
                     TextButton(
                         onClick = { change(LocalDate.now()) },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
-                    ) { Text("Today") }
+                    ) { Text(agendaLabel) }
 
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (pinned) {
