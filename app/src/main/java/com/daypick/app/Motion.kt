@@ -85,16 +85,17 @@ class PopupMotionController {
 
     private val mutex = Mutex()
     private var settling: Job? = null
+    private var exitRequested = false
 
     suspend fun enter(durationMs: Int) = mutex.withLock {
-        if (phase == PopupPhase.Exiting) return@withLock
+        if (exitRequested) return@withLock
         phase = PopupPhase.Entering
         animateOffset(0f, durationMs, Motion.EnterEasing)
         phase = PopupPhase.Visible
     }
 
     fun startDrag() {
-        if (phase != PopupPhase.Visible) return
+        if (exitRequested || phase != PopupPhase.Visible) return
         settling?.cancel()
         isDragging = true
     }
@@ -119,17 +120,19 @@ class PopupMotionController {
         offsetFraction = 0f
     }
 
-    suspend fun exit(durationMs: Int, onHidden: () -> Unit) = mutex.withLock {
-        if (phase == PopupPhase.Hidden) {
-            onHidden()
-            return@withLock
+    fun requestExit(scope: CoroutineScope, durationMs: Int, onHidden: () -> Unit) {
+        if (exitRequested) return
+        exitRequested = true
+        scope.launch {
+            mutex.withLock {
+                settling?.cancel()
+                isDragging = false
+                phase = PopupPhase.Exiting
+                animateOffset(1f, durationMs, Motion.ExitEasing)
+                phase = PopupPhase.Hidden
+                onHidden()
+            }
         }
-        settling?.cancel()
-        isDragging = false
-        phase = PopupPhase.Exiting
-        animateOffset(1f, durationMs, Motion.ExitEasing)
-        phase = PopupPhase.Hidden
-        onHidden()
     }
 
     private suspend fun animateOffset(target: Float, durationMs: Int, easing: Easing) {

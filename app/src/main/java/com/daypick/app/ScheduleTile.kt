@@ -32,6 +32,7 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
+import java.lang.ref.WeakReference
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -41,7 +42,10 @@ class ScheduleTile : TileService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var refresh: Job? = null
     private var watching = false
-    private var activeDialog: Dialog? = null
+    private companion object {
+        // SystemUI can unbind the service while its dialog is still visible.
+        var activeDialog: WeakReference<Dialog>? = null
+    }
 
     private val clock = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = update()
@@ -125,7 +129,7 @@ class ScheduleTile : TileService() {
     }
 
     private fun showPopupDialog() {
-        activeDialog?.dismiss()
+        activeDialog?.get()?.dismiss()
         val app = application as DayPick
         app.refreshOnOpen()
 
@@ -189,17 +193,14 @@ class ScheduleTile : TileService() {
                     val motion = remember { PopupMotionController() }
                     val uiScope = rememberCoroutineScope()
 
-                    val requestExit: () -> Unit = {
-                        if (motion.phase != PopupPhase.Exiting) {
-                            uiScope.launch {
-                                val exitMs = Motion.duration(Motion.POPUP_EXIT_MS, ready, systemReduced)
-                                motion.exit(exitMs) {
-                                    dialog.dismiss()
-                                }
-                            }
+                    val requestExit: ((() -> Unit)?) -> Unit = { afterExit ->
+                        val exitMs = Motion.duration(Motion.POPUP_EXIT_MS, ready, systemReduced)
+                        motion.requestExit(uiScope, exitMs) {
+                            afterExit?.invoke()
+                            dialog.dismiss()
                         }
                     }
-                    SideEffect { onBackRequested = requestExit }
+                    SideEffect { onBackRequested = { requestExit(null) } }
 
                     LaunchedEffect(Unit) {
                         withFrameNanos { }
@@ -208,7 +209,7 @@ class ScheduleTile : TileService() {
                         motion.enter(enterMs)
                     }
 
-                    BackHandler(onBack = requestExit)
+                    BackHandler { requestExit(null) }
 
                     DayTheme(ready) {
                         CalendarPopup(
@@ -232,9 +233,9 @@ class ScheduleTile : TileService() {
         dialog.setContentView(composeView)
         dialog.setOnDismissListener {
             viewModelStore.clear()
-            if (activeDialog === dialog) activeDialog = null
+            if (activeDialog?.get() === dialog) activeDialog = null
         }
-        activeDialog = dialog
+        activeDialog = WeakReference(dialog)
         runCatching { showDialog(dialog) }.onFailure {
             dialog.dismiss()
             startActivityAndCollapse(
@@ -249,8 +250,6 @@ class ScheduleTile : TileService() {
     }
 
     override fun onDestroy() {
-        activeDialog?.dismiss()
-        activeDialog = null
         stopWatching()
         scope.cancel()
         super.onDestroy()

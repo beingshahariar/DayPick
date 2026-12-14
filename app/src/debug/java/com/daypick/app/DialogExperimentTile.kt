@@ -71,12 +71,11 @@ class DialogExperimentTile : TileService() {
                     val motion = remember { PopupMotionController() }
                     val uiScope = rememberCoroutineScope()
 
-                    val requestExit: () -> Unit = {
-                        uiScope.launch {
-                            val exitMs = Motion.duration(Motion.POPUP_EXIT_MS, ready, systemReduced)
-                            motion.exit(exitMs) {
-                                dialog.dismiss()
-                            }
+                    val requestExit: ((() -> Unit)?) -> Unit = { afterExit ->
+                        val exitMs = Motion.duration(Motion.POPUP_EXIT_MS, ready, systemReduced)
+                        motion.requestExit(uiScope, exitMs) {
+                            afterExit?.invoke()
+                            dialog.dismiss()
                         }
                     }
 
@@ -87,7 +86,7 @@ class DialogExperimentTile : TileService() {
                         motion.enter(enterMs)
                     }
 
-                    BackHandler(onBack = requestExit)
+                    BackHandler { requestExit(null) }
 
                     DayTheme(ready) {
                         CalendarPopup(

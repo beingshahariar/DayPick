@@ -97,14 +97,11 @@ class ReminderOverlay(private val app: DayPick) {
                     val motion = remember(payload.alarmId) { PopupMotionController() }
                     val uiScope = rememberCoroutineScope()
 
-                    val requestExit: () -> Unit = {
-                        if (motion.phase != PopupPhase.Exiting) {
-                            uiScope.launch {
-                                val exitMs = Motion.duration(Motion.POPUP_EXIT_MS, ready, systemReduced)
-                                motion.exit(exitMs) {
-                                    removeAndShowNext()
-                                }
-                            }
+                    val requestExit: ((() -> Unit)?) -> Unit = { afterExit ->
+                        val exitMs = Motion.duration(Motion.POPUP_EXIT_MS, ready, systemReduced)
+                        motion.requestExit(uiScope, exitMs) {
+                            afterExit?.invoke()
+                            removeAndShowNext()
                         }
                     }
 

@@ -17,8 +17,8 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -26,6 +26,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -49,9 +50,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
@@ -83,21 +87,28 @@ fun CalendarPopup(
     showScrim: Boolean = true,
     initialTaskEditor: Boolean = false,
     onOpenTaskEditor: ((LocalDate) -> Unit)? = null,
-    onRequestClose: () -> Unit
+    onRequestClose: ((() -> Unit)?) -> Unit
 ) {
     val options = LocalOptions.current
     val context = LocalContext.current
     val density = LocalDensity.current
     val systemReduced = remember(context) { Motion.isSystemReduced(context) }
     val now = rememberNow()
-    val today = now.date()
+    val zone = ZoneId.systemDefault()
+    val sampledDate = now.date(zone)
+    var today by remember(zone, sampledDate) { mutableStateOf(sampledDate) }
+    LaunchedEffect(zone, sampledDate) {
+        val midnight = sampledDate.plusDays(1).atStartOfDay(zone).toInstant()
+        delay((midnight.toEpochMilli() - System.currentTimeMillis()).coerceAtLeast(1L))
+        today = LocalDate.now(zone)
+    }
 
     val reminderPayload = (mode as? PopupMode.Reminder)?.payload
     val reminderEntry = reminderPayload?.entry
-    val targetInitialDate = reminderEntry?.start?.date() ?: initialDate ?: today
+    val requestedDate = reminderEntry?.start?.date() ?: initialDate
     val targetFocusKey = reminderEntry?.key ?: focusEntryKey
 
-    var selected by rememberSaveable(targetInitialDate) { mutableStateOf(targetInitialDate) }
+    var selected by rememberSaveable(requestedDate) { mutableStateOf(requestedDate ?: today) }
     var slideDirection by remember { mutableIntStateOf(1) }
     var entries by remember { mutableStateOf(emptyList<Entry>()) }
     var positioned by rememberSaveable(targetFocusKey) { mutableStateOf(false) }
@@ -109,19 +120,25 @@ fun CalendarPopup(
     var pinned by rememberSaveable(reminderPayload?.alarmId ?: targetFocusKey) {
         mutableStateOf(focusEntryKey != null && reminderPayload == null)
     }
-    var stripScrolling by remember { mutableStateOf(false) }
     var touching by remember { mutableStateOf(false) }
     var interaction by remember { mutableIntStateOf(0) }
     var detailKey by rememberSaveable { mutableStateOf<String?>(null) }
     var taskEditor by rememberSaveable { mutableStateOf(initialTaskEditor) }
 
     val plans by remember(app) { app.storage.observePlans() }.collectAsStateWithLifecycle(emptyList())
-    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycle by lifecycleOwner.lifecycle.currentStateAsState()
     val scope = rememberCoroutineScope()
-    val list = rememberLazyListState()
+    val list = rememberSaveable(selected, saver = LazyListState.Saver) { LazyListState() }
+    val page = remember(selected, list) { AgendaPage(selected, list) }
+    val activeList by rememberUpdatedState(list)
 
     val month = selected.withDayOfMonth(1)
-    val loading = month != loadedMonth
+    fun hasEntries(day: LocalDate) = loadedMonth?.let {
+        day >= it.minusDays(14) && day < it.plusMonths(1).plusDays(14)
+    } == true
+
+    val loading = !hasEntries(selected)
     LaunchedEffect(month, options, revision, plans, reminderEntry) {
         val loaded = app.schedule.entries(month.minusDays(14), month.plusMonths(1).plusDays(14), options)
         val merged = if (reminderEntry != null && loaded.none { it.key == reminderEntry.key }) {
@@ -163,47 +180,53 @@ fun CalendarPopup(
             positioned = true
             val keyToShow = targetFocusKey ?: relevant?.key
             val index = agenda.indexOfFirst { it.key == keyToShow }
-            if (index > 0) list.scrollToItem(index)
+            if (index > 0) list.requestScrollToItem(index)
         }
     }
 
     val durationPref = if (reminderPayload != null) options["alert"] else options["popup"]
-    val idle = PopupIdle(
-        entered = motion.phase == PopupPhase.Visible && !loading,
-        foreground = lifecycle == Lifecycle.State.RESUMED,
-        paused = pinned || touching || motion.isDragging || list.isScrollInProgress || stripScrolling || selectedEntry != null || taskEditor,
-        enabled = options.enabled("auto") && durationPref != "Manual",
-        duration = durationPref
-    )
-    LaunchedEffect(idle, interaction, selected) {
-        dismissWhenIdle(idle) {
-            if (!pinned && !touching && !motion.isDragging && motion.phase == PopupPhase.Visible) {
-                reminderPayload?.onDismiss?.invoke()
-                onRequestClose()
+    val autoClose by rememberUpdatedState(options.enabled("auto") && durationPref != "Manual")
+    val idleDuration by rememberUpdatedState(durationPref)
+    val close by rememberUpdatedState(onRequestClose)
+    val onDismiss by rememberUpdatedState(reminderPayload?.onDismiss)
+    LaunchedEffect(motion, lifecycleOwner) {
+        fun idleState() = PopupIdle(
+            entered = motion.phase == PopupPhase.Visible,
+            foreground = lifecycle == Lifecycle.State.RESUMED,
+            paused = pinned || touching || motion.isDragging || activeList.isScrollInProgress ||
+                detailKey != null || taskEditor,
+            enabled = autoClose,
+            duration = idleDuration
+        )
+
+        snapshotFlow { interaction to idleState() }.collectLatest { (startInteraction, idle) ->
+            dismissWhenIdle(idle) {
+                if (interaction == startInteraction && idle == idleState() &&
+                    lifecycleOwner.lifecycle.currentState == Lifecycle.State.RESUMED) {
+                    close(onDismiss)
+                }
             }
         }
     }
 
     val change = dateFeedback { date ->
+        interaction++
         if (date != selected) {
             slideDirection = if (date.isAfter(selected)) 1 else -1
+            positioned = true
             selected = date
-            interaction++
-            scope.launch { list.scrollToItem(0) }
         }
     }
+    val selectDate by rememberUpdatedState(change)
+    val currentDate by rememberUpdatedState(selected)
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val sheetHeight = (maxHeight * heightFraction).coerceAtLeast(240.dp)
         val sheetHeightPx = with(density) { sheetHeight.toPx() }.coerceAtLeast(1f)
-        val dismissDistancePx = with(density) { 48.dp.toPx() }
-        val dismissVelocityPx = with(density) { 360.dp.toPx() }
+        val dismissDistancePx = with(density) { 24.dp.toPx() }
+        val dismissVelocityPx = with(density) { 280.dp.toPx() }
         val swipeEnabled by rememberUpdatedState(!pinned && options.enabled("swipe"))
         val returnMs by rememberUpdatedState(Motion.duration(Motion.POPUP_SWIPE_RETURN_MS, options, systemReduced))
-        val dismiss by rememberUpdatedState {
-            reminderPayload?.onDismiss?.invoke()
-            onRequestClose()
-        }
         val swipe = remember(motion, sheetHeightPx) {
             PopupSwipeSession(motion, sheetHeightPx) { swipeEnabled }
         }
@@ -225,10 +248,7 @@ fun CalendarPopup(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
                                 onClickLabel = "Close schedule",
-                                onClick = {
-                                    reminderPayload?.onDismiss?.invoke()
-                                    onRequestClose()
-                                }
+                                onClick = { close(onDismiss) }
                             )
                         } else Modifier
                     )
@@ -250,11 +270,13 @@ fun CalendarPopup(
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         swipe.startedInAgenda = false
                         swipe.movedFromAgenda = false
+                        swipe.agendaScrolled = false
                         touching = true
                         interaction++
                         velocity.resetTracking()
                         velocity.addPosition(down.uptimeMillis, down.position)
                         var horizontal = false
+                        var reversing = false
                         var dismissing = false
                         var latestMoveTime = down.uptimeMillis
 
@@ -263,10 +285,12 @@ fun CalendarPopup(
                                 val change = awaitPointerEvent(PointerEventPass.Initial)
                                     .changes.firstOrNull { it.id == down.id } ?: break
                                 if (!change.pressed) {
+                                    val cancelled = change.isConsumed
                                     if (motion.isDragging && !swipe.startedInAgenda) change.consume()
                                     // Let the list finish its own release before settling the sheet.
                                     awaitPointerEvent(PointerEventPass.Final)
-                                    if (motion.isDragging && swipeEnabled && motion.offsetFraction > 0f) {
+                                    if (!cancelled && !reversing && motion.isDragging &&
+                                        swipeEnabled && motion.offsetFraction > 0f) {
                                         val speed = if (change.uptimeMillis - latestMoveTime <= 40L) {
                                             velocity.calculateVelocity().y
                                         } else {
@@ -275,7 +299,7 @@ fun CalendarPopup(
                                         val distance = motion.offsetFraction * sheetHeightPx
                                         if (distance >= maxOf(touchSlop * 2f, dismissDistancePx) || speed >= dismissVelocityPx) {
                                             dismissing = true
-                                            dismiss()
+                                            close(onDismiss)
                                             return@awaitEachGesture
                                         }
                                     }
@@ -287,6 +311,7 @@ fun CalendarPopup(
                                     velocity.addPosition(change.uptimeMillis, change.position)
                                     latestMoveTime = change.uptimeMillis
                                 }
+                                if (motion.isDragging && delta.y != 0f) reversing = delta.y < 0f
                                 if (swipe.startedInAgenda || horizontal || !swipeEnabled ||
                                     motion.phase != PopupPhase.Visible) continue
 
@@ -349,10 +374,10 @@ fun CalendarPopup(
                     selected = selected,
                     today = today,
                     entries = entries,
+                    hasEntries = { hasEntries(it) },
                     slideDirection = slideDirection,
                     dateSwitchMs = dateSwitchMs,
-                    onSelect = change,
-                    onDragging = { stripScrolling = it }
+                    onSelect = change
                 )
 
                 DateArrows({ change(selected.minusDays(1)) }, { change(selected.plusDays(1)) }) {
@@ -394,16 +419,28 @@ fun CalendarPopup(
 
                 // Scrollable agenda area with direction-aware transition
                 AnimatedContent(
-                    targetState = selected,
+                    targetState = page,
+                    contentKey = { it.date },
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .clipToBounds()
                         .nestedScroll(swipe)
                         .pointerInput(swipe) {
                             awaitEachGesture {
                                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                                 swipe.startedInAgenda = true
                             }
+                        }
+                        .pointerInput(Unit) {
+                            var movement = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { movement = 0f },
+                                onDragEnd = {
+                                    if (movement > 48.dp.toPx()) selectDate(currentDate.minusDays(1))
+                                    if (movement < -48.dp.toPx()) selectDate(currentDate.plusDays(1))
+                                }
+                            ) { _, delta -> movement += delta }
                         },
                     transitionSpec = {
                         if (dateSwitchMs == 0) {
@@ -419,25 +456,20 @@ fun CalendarPopup(
                         }
                     },
                     label = "Popup agenda date"
-                ) { day ->
-                    val dayAgenda = if (loading) emptyList() else entries.filter { it.on(day) }
-                    val dayListState = if (day == selected) list else rememberLazyListState()
+                ) { agendaPage ->
+                    val day = agendaPage.date
+                    val dayLoading = !hasEntries(day)
+                    val dayAgenda = remember(dayLoading, entries, day) {
+                        if (dayLoading) emptyList() else entries.filter { it.on(day) }
+                    }
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize().pointerInput(day, options) {
-                            var movement = 0f
-                            detectHorizontalDragGestures(
-                                onDragStart = { movement = 0f },
-                                onDragEnd = {
-                                    if (movement > 48.dp.toPx()) change(day.minusDays(1))
-                                    if (movement < -48.dp.toPx()) change(day.plusDays(1))
-                                }
-                            ) { _, delta -> movement += delta }
-                        },
-                        state = dayListState,
+                        modifier = Modifier.fillMaxSize(),
+                        state = agendaPage.list,
+                        userScrollEnabled = day == selected,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         contentPadding = PaddingValues(bottom = 6.dp)
                     ) {
-                        if (loading) {
+                        if (dayLoading) {
                             val pending = reminderPayload?.takeIf { it.entry.on(day) }
                             item {
                                 if (pending == null) {
@@ -469,13 +501,13 @@ fun CalendarPopup(
                                     entry = entry,
                                     kind = reminderPayload.kind,
                                     now = now,
-                                    onClick = { detailKey = entry.key }
+                                    onClick = { if (currentDate == day) detailKey = entry.key }
                                 )
                             } else {
                                 EntryCard(
                                     entry = entry,
                                     now = now,
-                                    open = { detailKey = entry.key },
+                                    open = { if (currentDate == day) detailKey = entry.key },
                                     compact = true,
                                     modifier = Modifier.animateItem(
                                         fadeInSpec = tween(Motion.duration(150, options, systemReduced)),
@@ -485,7 +517,7 @@ fun CalendarPopup(
                             }
                         }
 
-                        if (nextDateEntry != null && day == today) {
+                        if (nextDateEntry != null && day == selected && day == today) {
                             item {
                                 Text(
                                     nextDateEntry.start.date().format(DateTimeFormatter.ofPattern("'Next ·' EEEE, MMM d")),
@@ -507,10 +539,7 @@ fun CalendarPopup(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         FilledTonalButton(
-                            onClick = {
-                                reminderPayload.onSnooze()
-                                onRequestClose()
-                            },
+                            onClick = { close(reminderPayload.onSnooze) },
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("Snooze ${options.number("snooze")}m", maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -521,10 +550,7 @@ fun CalendarPopup(
                             tonal = true
                         )
                         Button(
-                            onClick = {
-                                reminderPayload.onDismiss()
-                                onRequestClose()
-                            },
+                            onClick = { close(reminderPayload.onDismiss) },
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("Dismiss", maxLines = 1)
@@ -540,7 +566,7 @@ fun CalendarPopup(
                             onOpenTaskEditor?.invoke(selected) ?: run { taskEditor = true }
                         }) { Text("+ Task") }
                         FilledTonalButton(onClick = { context.openCalendar(selected) }) { Text("Calendar") }
-                        TextButton(onClick = onRequestClose) { Text("Close") }
+                        TextButton(onClick = { close(null) }) { Text("Close") }
                     }
                 }
             }
@@ -559,6 +585,8 @@ fun CalendarPopup(
     }
 }
 
+private data class AgendaPage(val date: LocalDate, val list: LazyListState)
+
 private class PopupSwipeSession(
     private val motion: PopupMotionController,
     private val sheetHeightPx: Float,
@@ -566,6 +594,7 @@ private class PopupSwipeSession(
 ) : NestedScrollConnection {
     var startedInAgenda = false
     var movedFromAgenda = false
+    var agendaScrolled = false
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         if (!enabled() || source != NestedScrollSource.UserInput ||
@@ -575,7 +604,10 @@ private class PopupSwipeSession(
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         if (!enabled() || source != NestedScrollSource.UserInput ||
-            !startedInAgenda || available.y <= 0f || motion.phase != PopupPhase.Visible) return Offset.Zero
+            !startedInAgenda || motion.phase != PopupPhase.Visible) return Offset.Zero
+        // A gesture that has scrolled the list stays with the list even when it reaches the top.
+        if (!movedFromAgenda && consumed.y != 0f) agendaScrolled = true
+        if (agendaScrolled || available.y <= 0f) return Offset.Zero
         if (!movedFromAgenda) {
             movedFromAgenda = true
             motion.startDrag()
@@ -663,66 +695,60 @@ private fun UnifiedCompactDateHeader(
     selected: LocalDate,
     today: LocalDate,
     entries: List<Entry>,
+    hasEntries: (LocalDate) -> Boolean,
     slideDirection: Int,
     dateSwitchMs: Int,
-    onSelect: (LocalDate) -> Unit,
-    onDragging: (Boolean) -> Unit
+    onSelect: (LocalDate) -> Unit
 ) {
-    AnimatedContent(
-        targetState = selected,
-        modifier = Modifier
-            .fillMaxWidth()
-            .pointerInput(selected) {
-                var movement = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        movement = 0f
-                        onDragging(true)
-                    },
-                    onDragCancel = { onDragging(false) },
-                    onDragEnd = {
-                        onDragging(false)
-                        if (movement > 40.dp.toPx()) onSelect(selected.minusDays(1))
-                        if (movement < -40.dp.toPx()) onSelect(selected.plusDays(1))
-                    }
-                ) { _, delta -> movement += delta }
-            },
-        transitionSpec = {
-            if (dateSwitchMs == 0) {
-                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-            } else {
-                (slideInHorizontally(tween(dateSwitchMs, easing = FastOutSlowInEasing)) { it / 4 * slideDirection } +
-                    fadeIn(tween(dateSwitchMs, easing = FastOutSlowInEasing)))
-                    .togetherWith(
-                        slideOutHorizontally(tween(dateSwitchMs, easing = FastOutSlowInEasing)) { -it / 4 * slideDirection } +
-                            fadeOut(tween(dateSwitchMs, easing = FastOutSlowInEasing))
-                    )
-            }
-        },
-        label = "Unified compact date header"
-    ) { centerDay ->
-        val days = remember(centerDay) { (-3..3).map { centerDay.plusDays(it.toLong()) } }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            days.forEach { date ->
-                val isCenter = date == centerDay
-                val count = entries.count { it.on(date) }
-                val countText = when (count) {
-                    0 -> if (isCenter) "0 items" else " "
-                    1 -> "1 item"
-                    else -> "$count items"
+    val currentSelection by rememberUpdatedState(selected)
+    val selectDate by rememberUpdatedState(onSelect)
+    val days = remember(selected) { (-3..3).map { selected.plusDays(it.toLong()) } }
+    Row(
+        modifier = Modifier.fillMaxWidth().pointerInput(Unit) {
+            var movement = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { movement = 0f },
+                onDragEnd = {
+                    if (movement > 40.dp.toPx()) selectDate(currentSelection.minusDays(1))
+                    if (movement < -40.dp.toPx()) selectDate(currentSelection.plusDays(1))
                 }
-                if (isCenter) {
-                    Surface(
-                        onClick = { onSelect(date) },
-                        modifier = Modifier.size(64.dp),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ) {
+            ) { _, delta -> movement += delta }
+        },
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        days.forEach { date ->
+            val count = if (hasEntries(date)) entries.count { it.on(date) } else null
+            val isSelected = date == selected
+            val countText = when (count) {
+                null -> if (isSelected) "?" else " "
+                0 -> if (isSelected) "0 items" else " "
+                1 -> "1 item"
+                else -> "$count items"
+            }
+            if (isSelected) {
+                Surface(
+                    onClick = { onSelect(date) },
+                    modifier = Modifier.size(64.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ) {
+                    AnimatedContent(
+                        targetState = date,
+                        modifier = Modifier.fillMaxSize(),
+                        transitionSpec = {
+                            val enter = if (dateSwitchMs == 0) fadeIn(tween(0)) else {
+                                slideInHorizontally(tween(dateSwitchMs, easing = FastOutSlowInEasing)) {
+                                    it / 2 * slideDirection
+                                } + fadeIn(tween(dateSwitchMs, easing = FastOutSlowInEasing))
+                            }
+                            // The previous selection is already represented among the surrounding dates.
+                            enter togetherWith fadeOut(tween(0))
+                        },
+                        label = "Popup date number"
+                    ) { day ->
+                        if (day != date) return@AnimatedContent
                         Column(
                             modifier = Modifier.fillMaxSize().padding(4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -735,44 +761,44 @@ private fun UnifiedCompactDateHeader(
                                 maxLines = 1
                             )
                             Text(
-                                date.dayOfMonth.toString(),
-                                style = MaterialTheme.typography.titleLarge,
+                                day.dayOfMonth.toString(),
+                                style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1
                             )
                         }
                     }
-                } else {
-                    Surface(
-                        onClick = { onSelect(date) },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        border = if (date == today) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
+                }
+            } else {
+                Surface(
+                    onClick = { onSelect(date) },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = if (date == today) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 6.dp, horizontal = 3.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Column(
-                            modifier = Modifier.padding(vertical = 6.dp, horizontal = 3.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1
-                            )
-                            Text(
-                                date.dayOfMonth.toString(),
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1
-                            )
-                            Text(
-                                countText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Text(
+                            date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
+                        )
+                        Text(
+                            date.dayOfMonth.toString(),
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1
+                        )
+                        Text(
+                            countText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

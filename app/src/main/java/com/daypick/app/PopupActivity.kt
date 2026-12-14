@@ -140,12 +140,11 @@ private fun PopupHost(app: DayPick, intent: Intent, finish: () -> Unit) {
     val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
     val windowInfo = LocalWindowInfo.current
 
-    val requestExit: () -> Unit = {
-        if (motion.phase != PopupPhase.Exiting) {
-            scope.launch {
-                val exitMs = Motion.duration(Motion.POPUP_EXIT_MS, options, systemReduced)
-                motion.exit(exitMs, finish)
-            }
+    val requestExit: ((() -> Unit)?) -> Unit = { afterExit ->
+        val exitMs = Motion.duration(Motion.POPUP_EXIT_MS, options, systemReduced)
+        motion.requestExit(scope, exitMs) {
+            afterExit?.invoke()
+            finish()
         }
     }
 
@@ -168,7 +167,7 @@ private fun PopupHost(app: DayPick, intent: Intent, finish: () -> Unit) {
     PredictiveBackHandler {
         try {
             it.collect { event -> backProgress = event.progress }
-            requestExit()
+            requestExit(null)
         } catch (_: CancellationException) {
             backProgress = 0f
         }
