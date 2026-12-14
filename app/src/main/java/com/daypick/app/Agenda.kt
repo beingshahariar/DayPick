@@ -137,20 +137,27 @@ fun EntryCard(entry: Entry, now: Instant, open: () -> Unit, modifier: Modifier =
     val ongoing = !entry.allDay && now >= entry.start && now < entry.end
     val timeText = entry.time(options["clock"], android.text.format.DateFormat.is24HourFormat(context))
     val metaLine = if (entry.eventId == null && entry.source.isNotBlank()) "$timeText · ${entry.source}" else timeText
+    val containerColor = when {
+        ongoing -> MaterialTheme.colorScheme.primary
+        compact -> MaterialTheme.colorScheme.surfaceContainerHigh
+        else -> MaterialTheme.colorScheme.surfaceContainer
+    }
+    val titleColor = if (ongoing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    val metaColor = if (ongoing) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val sourceColor = if (ongoing) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.74f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val barColor = if (ongoing) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f) else if (entry.eventId != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary
     Surface(onClick = open, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-        color = if (ongoing) MaterialTheme.colorScheme.primaryContainer else if (compact) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer) {
+        color = containerColor, contentColor = titleColor) {
         Row(Modifier.padding(if (compact) 12.dp else 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(4.dp).height(if (compact) 36.dp else 42.dp).background(
-                if (entry.eventId != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
-                CircleShape))
+            Box(Modifier.width(4.dp).height(if (compact) 36.dp else 42.dp).background(barColor, CircleShape))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis)
-                Text(metaLine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (entry.location.isNotBlank()) Text(entry.location, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                CalendarSourceText(entry, MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(entry.title, style = MaterialTheme.typography.titleMedium, color = titleColor, maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis)
+                Text(metaLine, style = MaterialTheme.typography.bodyMedium, color = metaColor)
+                if (entry.location.isNotBlank()) Text(entry.location, style = MaterialTheme.typography.bodySmall, color = metaColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                CalendarSourceText(entry, sourceColor)
             }
-            if (ongoing) Text("Now", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            if (ongoing) Text("Now", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimary)
         }
     }
 }

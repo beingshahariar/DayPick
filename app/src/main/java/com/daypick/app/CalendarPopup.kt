@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -52,6 +53,7 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.abs
 
@@ -194,8 +196,8 @@ fun CalendarPopup(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val sheetHeight = (maxHeight * heightFraction).coerceAtLeast(240.dp)
         val sheetHeightPx = with(density) { sheetHeight.toPx() }.coerceAtLeast(1f)
-        val dismissDistancePx = with(density) { 24.dp.toPx() }
-        val dismissVelocityPx = with(density) { 280.dp.toPx() }
+        val dismissDistancePx = with(density) { 48.dp.toPx() }
+        val dismissVelocityPx = with(density) { 360.dp.toPx() }
         val swipeEnabled by rememberUpdatedState(!pinned && options.enabled("swipe"))
         val returnMs by rememberUpdatedState(Motion.duration(Motion.POPUP_SWIPE_RETURN_MS, options, systemReduced))
         val dismiss by rememberUpdatedState {
@@ -341,51 +343,25 @@ fun CalendarPopup(
                     )
                 }
 
-                // Compact date header with direction-aware animated date number
+                // Unified compact date header: 3 preceding + circular selected-date badge + 3 following
                 val dateSwitchMs = Motion.duration(Motion.DATE_SWITCH_MS, options, systemReduced)
-                DateArrows({ change(selected.minusDays(1)) }, { change(selected.plusDays(1)) }) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Surface(
-                            shape = MaterialTheme.shapes.large,
-                            color = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ) {
-                            AnimatedContent(
-                                targetState = selected,
-                                transitionSpec = {
-                                    if (dateSwitchMs == 0) {
-                                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                                    } else {
-                                        val dir = slideDirection
-                                        (slideInHorizontally(tween(dateSwitchMs, easing = FastOutSlowInEasing)) { it / 2 * dir } +
-                                            fadeIn(tween(dateSwitchMs, easing = FastOutSlowInEasing)))
-                                            .togetherWith(
-                                                slideOutHorizontally(tween(dateSwitchMs, easing = FastOutSlowInEasing)) { -it / 2 * dir } +
-                                                    fadeOut(tween(dateSwitchMs, easing = FastOutSlowInEasing))
-                                            )
-                                    }
-                                },
-                                label = "Popup date number"
-                            ) { day ->
-                                Text(
-                                    day.dayOfMonth.toString(),
-                                    Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                        Text(
-                            selected.format(DateTimeFormatter.ofPattern("EEEE, MMMM uuuu")),
-                            Modifier.padding(top = 1.dp),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                UnifiedCompactDateHeader(
+                    selected = selected,
+                    today = today,
+                    entries = entries,
+                    slideDirection = slideDirection,
+                    dateSwitchMs = dateSwitchMs,
+                    onSelect = change,
+                    onDragging = { stripScrolling = it }
+                )
 
-                Spacer(Modifier.height(4.dp))
-                DateStrip(selected, today, entries, change) { stripScrolling = it }
+                DateArrows({ change(selected.minusDays(1)) }, { change(selected.plusDays(1)) }) {
+                    Text(
+                        selected.format(DateTimeFormatter.ofPattern("EEEE, MMMM uuuu")),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 2.dp),
@@ -445,6 +421,7 @@ fun CalendarPopup(
                     label = "Popup agenda date"
                 ) { day ->
                     val dayAgenda = if (loading) emptyList() else entries.filter { it.on(day) }
+                    val dayListState = if (day == selected) list else rememberLazyListState()
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().pointerInput(day, options) {
                             var movement = 0f
@@ -456,7 +433,7 @@ fun CalendarPopup(
                                 }
                             ) { _, delta -> movement += delta }
                         },
-                        state = list,
+                        state = dayListState,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         contentPadding = PaddingValues(bottom = 6.dp)
                     ) {
@@ -678,5 +655,127 @@ private fun ReminderHighlightCard(entry: Entry, kind: String, now: Instant, onCl
     } else {
         Surface(modifier = Modifier.fillMaxWidth(), shape = shape,
             color = colors.primary, contentColor = colors.onPrimary, content = content)
+    }
+}
+
+@Composable
+private fun UnifiedCompactDateHeader(
+    selected: LocalDate,
+    today: LocalDate,
+    entries: List<Entry>,
+    slideDirection: Int,
+    dateSwitchMs: Int,
+    onSelect: (LocalDate) -> Unit,
+    onDragging: (Boolean) -> Unit
+) {
+    AnimatedContent(
+        targetState = selected,
+        modifier = Modifier
+            .fillMaxWidth()
+            .pointerInput(selected) {
+                var movement = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        movement = 0f
+                        onDragging(true)
+                    },
+                    onDragCancel = { onDragging(false) },
+                    onDragEnd = {
+                        onDragging(false)
+                        if (movement > 40.dp.toPx()) onSelect(selected.minusDays(1))
+                        if (movement < -40.dp.toPx()) onSelect(selected.plusDays(1))
+                    }
+                ) { _, delta -> movement += delta }
+            },
+        transitionSpec = {
+            if (dateSwitchMs == 0) {
+                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+            } else {
+                (slideInHorizontally(tween(dateSwitchMs, easing = FastOutSlowInEasing)) { it / 4 * slideDirection } +
+                    fadeIn(tween(dateSwitchMs, easing = FastOutSlowInEasing)))
+                    .togetherWith(
+                        slideOutHorizontally(tween(dateSwitchMs, easing = FastOutSlowInEasing)) { -it / 4 * slideDirection } +
+                            fadeOut(tween(dateSwitchMs, easing = FastOutSlowInEasing))
+                    )
+            }
+        },
+        label = "Unified compact date header"
+    ) { centerDay ->
+        val days = remember(centerDay) { (-3..3).map { centerDay.plusDays(it.toLong()) } }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            days.forEach { date ->
+                val isCenter = date == centerDay
+                val count = entries.count { it.on(date) }
+                val countText = when (count) {
+                    0 -> if (isCenter) "0 items" else " "
+                    1 -> "1 item"
+                    else -> "$count items"
+                }
+                if (isCenter) {
+                    Surface(
+                        onClick = { onSelect(date) },
+                        modifier = Modifier.size(64.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                countText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f),
+                                maxLines = 1
+                            )
+                            Text(
+                                date.dayOfMonth.toString(),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                } else {
+                    Surface(
+                        onClick = { onSelect(date) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = if (date == today) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 6.dp, horizontal = 3.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1
+                            )
+                            Text(
+                                date.dayOfMonth.toString(),
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1
+                            )
+                            Text(
+                                countText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
